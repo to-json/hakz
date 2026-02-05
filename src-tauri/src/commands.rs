@@ -1,0 +1,467 @@
+use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tracing::{debug, error, info};
+
+use crate::audio::{device::DeviceInfo, stream::AudioManager, AudioRingBuffer};
+use crate::corpus::{
+    Corpus, CorpusGrain, CorpusIndex, IndexData, ProjectFile, ProjectionCoords,
+};
+use crate::dsp::{
+    features::{rms, spectral_centroid, zero_crossing_rate},
+    fft::FftProcessor,
+    mfcc::MfccExtractor,
+    onset::segment_audio,
+    FeatureVector,
+};
+use crate::engine::{params::EngineParams, AtomicParams, Engine, GrainPlayer, RealtimeMatcher};
+use crate::video::{
+    decoder::VideoDecoder, frame_cache::FrameCache, thumbnail::frame_to_data_url,
+};
+
+/// Global application state
+pub struct AppState {
+    pub audio_manager: AudioManager,
+    pub corpus: Mutex<Option<Corpus>>,
+    pub index: Mutex<Option<Arc<CorpusIndex>>>,
+    pub frame_cache: Mutex<Option<Arc<FrameCache>>>,
+    pub engine: Mutex<Option<Arc<Engine>>>,
+    pub params: Arc<AtomicParams>,
+    pub analysis_progress: AtomicU32,
+    pub projection: Mutex<Option<ProjectionCoords>>,
+}
+
+impl AppState {
+    pub fn new() -> Self {
+        Self {
+            audio_manager: AudioManager::new(),
+            corpus: Mutex::new(None),
+            index: Mutex::new(None),
+            frame_cache: Mutex::new(None),
+            engine: Mutex::new(None),
+            params: Arc::new(AtomicParams::new()),
+            analysis_progress: AtomicU32::new(0),
+            projection: Mutex::new(None),
+        }
+    }
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct AnalysisConfig {
+    pub fft_size: usize,
+    pub hop_size: usize,
+    pub onset_threshold: f32,
+    pub min_grain_ms: f32,
+    pub max_grain_ms: f32,
+}
+
+impl Default for AnalysisConfig {
+    fn default() -> Self {
+        Self {
+            fft_size: 2048,
+            hop_size: 256,
+            onset_threshold: 0.2,
+            min_grain_ms: 50.0,
+            max_grain_ms: 1000.0,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct AnalysisResult {
+    pub grain_count: usize,
+    pub duration_ms: f64,
+    pub video_width: u32,
+    pub video_height: u32,
+    pub grains: Vec<GrainInfoJson>,
+    pub projection: Vec<[f32; 2]>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct GrainInfoJson {
+    pub id: u32,
+    pub timestamp_ms: f64,
+    pub duration_ms: f64,
+    pub rms: f32,
+    pub centroid: f32,
+    pub thumbnail: Option<String>,
+}
+
+// Audio device commands
+#[tauri::command]
+pub fn get_audio_devices() -> Result<Vec<DeviceInfo>, String> {
+    crate::audio::enumerate_devices().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_audio_device(
+    state: State<'_, AppState>,
+    input_id: String,
+    output_id: String,
+) -> Result<(), String> {
+    info!("Setting audio devices: input={}, output={}", input_id, output_id);
+    // Store device IDs for later use
+    Ok(())
+}
+
+#[tauri::command]
+pub fn start_audio(
+    state: State<'_, AppState>,
+    input_id: String,
+    output_id: String,
+) -> Result<(), String> {
+    let buffer_size = 8192;
+    let input_buffer = AudioRingBuffer::new(buffer_size);
+    let output_buffer = AudioRingBuffer::new(buffer_size);
+
+    // For passthrough mode, connect input directly to output
+    state
+        .audio_manager
+        .start(
+            input_id,
+            output_id,
+            input_buffer.producer,
+            output_buffer.consumer,
+        )
+        .map_err(|e| e.to_string())?;
+
+    info!("Audio started");
+    Ok(())
+}
+
+#[tauri::command]
+pub fn stop_audio(state: State<'_, AppState>) -> Result<(), String> {
+    state.audio_manager.stop();
+    info!("Audio stopped");
+    Ok(())
+}
+
+// Video analysis commands
+#[tauri::command]
+pub async fn analyze_video(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    video_path: String,
+    config: Option<AnalysisConfig>,
+) -> Result<AnalysisResult, String> {
+    let config = config.unwrap_or_default();
+
+    info!("Analyzing video: {}", video_path);
+    state.analysis_progress.store(0, Ordering::SeqCst);
+
+    // Open video
+    let decoder = VideoDecoder::open(&video_path).map_err(|e| e.to_string())?;
+    let video_width = decoder.width();
+    let video_height = decoder.height();
+    let duration_ms = decoder.duration_ms();
+
+    state.analysis_progress.store(10, Ordering::SeqCst);
+    let _ = app.emit("analysis-progress", 10);
+
+    // Extract audio
+    let (audio_samples, sample_rate) = decoder.extract_audio().map_err(|e| e.to_string())?;
+    info!(
+        "Extracted {} samples at {} Hz",
+        audio_samples.len(),
+        sample_rate
+    );
+
+    state.analysis_progress.store(30, Ordering::SeqCst);
+    let _ = app.emit("analysis-progress", 30);
+
+    // Segment audio into grains
+    let raw_grains = segment_audio(
+        &audio_samples,
+        sample_rate,
+        config.fft_size,
+        config.hop_size,
+        config.onset_threshold,
+        config.min_grain_ms,
+        config.max_grain_ms,
+    );
+
+    info!("Segmented into {} grains", raw_grains.len());
+
+    state.analysis_progress.store(50, Ordering::SeqCst);
+    let _ = app.emit("analysis-progress", 50);
+
+    // Extract features for each grain
+    let mut fft = FftProcessor::new(config.fft_size);
+    let mfcc_extractor = MfccExtractor::new(sample_rate, config.fft_size, 26, 13);
+
+    let mut corpus = Corpus::new(video_path.clone(), sample_rate);
+    corpus.video_width = video_width;
+    corpus.video_height = video_height;
+    corpus.video_duration_ms = duration_ms;
+
+    let spectrum_size = fft.spectrum_size();
+
+    for (i, grain) in raw_grains.iter().enumerate() {
+        let mut corpus_grain =
+            CorpusGrain::new(grain.id, grain.start_sample, grain.duration_samples, sample_rate);
+
+        // Get audio segment
+        let start = grain.start_sample;
+        let end = (grain.start_sample + grain.duration_samples).min(audio_samples.len());
+        let segment = &audio_samples[start..end];
+
+        // Store audio data
+        corpus_grain.audio_data = segment.to_vec();
+
+        // Extract features
+        if segment.len() >= config.fft_size {
+            let mut features = FeatureVector::new();
+
+            // Power spectrum
+            let mut power_spectrum = vec![0.0; spectrum_size];
+            fft.power_spectrum(&segment[..config.fft_size], &mut power_spectrum);
+
+            // MFCCs
+            mfcc_extractor.extract(&power_spectrum, &mut features.mfcc);
+
+            // Magnitude spectrum
+            let magnitude_spectrum: Vec<f32> = power_spectrum.iter().map(|x| x.sqrt()).collect();
+
+            // Other features
+            features.centroid = spectral_centroid(&magnitude_spectrum, sample_rate as f32, config.fft_size);
+            features.rms = rms(segment);
+            features.zcr = zero_crossing_rate(segment);
+
+            corpus_grain.features = features.to_array();
+        }
+
+        // Generate thumbnail
+        if let Ok(thumb) = crate::video::thumbnail::generate_thumbnail(
+            &decoder,
+            corpus_grain.timestamp_ms,
+            160,
+            90,
+        ) {
+            corpus_grain.thumbnail_data = Some(frame_to_data_url(&thumb));
+        }
+
+        corpus.add_grain(corpus_grain);
+
+        // Update progress
+        let progress = 50 + ((i as f32 / raw_grains.len() as f32) * 40.0) as u32;
+        state.analysis_progress.store(progress, Ordering::SeqCst);
+        let _ = app.emit("analysis-progress", progress);
+    }
+
+    state.analysis_progress.store(90, Ordering::SeqCst);
+    let _ = app.emit("analysis-progress", 90);
+
+    // Build index
+    let features: Vec<[f32; 16]> = corpus.grains.iter().map(|g| g.features).collect();
+    let grain_ids: Vec<u32> = corpus.grains.iter().map(|g| g.id).collect();
+
+    let mut index = CorpusIndex::new();
+    index.build(&features, &grain_ids).map_err(|e| e.to_string())?;
+
+    // Compute PCA projection
+    let projection = crate::corpus::project::compute_pca_projection(&features, index.stats());
+
+    // Create frame cache
+    let frame_cache = FrameCache::new(
+        VideoDecoder::open(&video_path).map_err(|e| e.to_string())?,
+        100,
+    );
+
+    // Prepare result
+    let grains_json: Vec<GrainInfoJson> = corpus
+        .grains
+        .iter()
+        .map(|g| GrainInfoJson {
+            id: g.id,
+            timestamp_ms: g.timestamp_ms,
+            duration_ms: g.duration_ms,
+            rms: g.features[14],
+            centroid: g.features[13],
+            thumbnail: g.thumbnail_data.clone(),
+        })
+        .collect();
+
+    let result = AnalysisResult {
+        grain_count: corpus.grain_count(),
+        duration_ms,
+        video_width,
+        video_height,
+        grains: grains_json,
+        projection: projection.coords.clone(),
+    };
+
+    // Store in state
+    *state.corpus.lock() = Some(corpus);
+    *state.index.lock() = Some(Arc::new(index));
+    *state.frame_cache.lock() = Some(Arc::new(frame_cache));
+    *state.projection.lock() = Some(projection);
+
+    state.analysis_progress.store(100, Ordering::SeqCst);
+    let _ = app.emit("analysis-progress", 100);
+
+    info!("Analysis complete: {} grains", result.grain_count);
+    Ok(result)
+}
+
+#[tauri::command]
+pub fn get_analysis_progress(state: State<'_, AppState>) -> u32 {
+    state.analysis_progress.load(Ordering::SeqCst)
+}
+
+// Project commands
+#[tauri::command]
+pub async fn save_project(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    let corpus = state.corpus.lock();
+    let index = state.index.lock();
+    let projection = state.projection.lock();
+
+    let corpus = corpus.as_ref().ok_or("No corpus loaded")?;
+    let index = index.as_ref().ok_or("No index built")?;
+
+    let features: Vec<[f32; 16]> = corpus.grains.iter().map(|g| g.features).collect();
+    let index_data = IndexData::from_index(index, &features);
+
+    let project = ProjectFile::from_corpus(corpus, index_data, projection.clone());
+    project.save(&path).map_err(|e| e.to_string())?;
+
+    info!("Project saved to {}", path);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn load_project(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<AnalysisResult, String> {
+    let project = ProjectFile::load(&path).map_err(|e| e.to_string())?;
+
+    // Rebuild corpus
+    let mut corpus = Corpus::new(project.video_path.clone(), project.sample_rate);
+    corpus.video_width = project.video_width;
+    corpus.video_height = project.video_height;
+    corpus.video_duration_ms = project.video_duration_ms;
+
+    for (i, grain_info) in project.grains.iter().enumerate() {
+        let mut grain = CorpusGrain::new(
+            grain_info.id,
+            0, // We don't store start_sample in GrainInfo
+            (grain_info.duration_ms * project.sample_rate as f64 / 1000.0) as usize,
+            project.sample_rate,
+        );
+        grain.timestamp_ms = grain_info.timestamp_ms;
+        grain.duration_ms = grain_info.duration_ms;
+        grain.features = grain_info.features;
+        grain.audio_data = project.audio_data.get(i).cloned().unwrap_or_default();
+        grain.thumbnail_data = project.thumbnails.get(i).cloned().flatten();
+        corpus.add_grain(grain);
+    }
+
+    // Rebuild index
+    let index = project.index_data.build_index().map_err(|e| e.to_string())?;
+
+    // Create frame cache
+    let frame_cache = FrameCache::new(
+        VideoDecoder::open(&project.video_path).map_err(|e| e.to_string())?,
+        100,
+    );
+
+    // Prepare result
+    let grains_json: Vec<GrainInfoJson> = corpus
+        .grains
+        .iter()
+        .map(|g| GrainInfoJson {
+            id: g.id,
+            timestamp_ms: g.timestamp_ms,
+            duration_ms: g.duration_ms,
+            rms: g.features[14],
+            centroid: g.features[13],
+            thumbnail: g.thumbnail_data.clone(),
+        })
+        .collect();
+
+    let projection_coords = project
+        .projection
+        .as_ref()
+        .map(|p| p.coords.clone())
+        .unwrap_or_default();
+
+    let result = AnalysisResult {
+        grain_count: corpus.grain_count(),
+        duration_ms: corpus.video_duration_ms,
+        video_width: corpus.video_width,
+        video_height: corpus.video_height,
+        grains: grains_json,
+        projection: projection_coords,
+    };
+
+    // Store in state
+    *state.corpus.lock() = Some(corpus);
+    *state.index.lock() = Some(Arc::new(index));
+    *state.frame_cache.lock() = Some(Arc::new(frame_cache));
+    *state.projection.lock() = project.projection;
+
+    info!("Project loaded from {}", path);
+    Ok(result)
+}
+
+// Engine commands
+#[tauri::command]
+pub fn start_engine(state: State<'_, AppState>) -> Result<(), String> {
+    let sample_rate = state.audio_manager.sample_rate();
+
+    let engine = Engine::new(sample_rate);
+
+    // Load grain audio data
+    if let Some(corpus) = state.corpus.lock().as_ref() {
+        let grain_audio: Vec<Vec<f32>> = corpus.grains.iter().map(|g| g.audio_data.clone()).collect();
+        engine.player.load_grains(grain_audio);
+    }
+
+    engine.start();
+    *state.engine.lock() = Some(Arc::new(engine));
+
+    info!("Engine started");
+    Ok(())
+}
+
+#[tauri::command]
+pub fn stop_engine(state: State<'_, AppState>) -> Result<(), String> {
+    if let Some(engine) = state.engine.lock().as_ref() {
+        engine.stop();
+    }
+    info!("Engine stopped");
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_engine_params(state: State<'_, AppState>, params: EngineParams) -> Result<(), String> {
+    params.apply_to(&state.params);
+    Ok(())
+}
+
+// Frame commands
+#[tauri::command]
+pub async fn get_frame(
+    state: State<'_, AppState>,
+    grain_id: u32,
+    timestamp_ms: f64,
+) -> Result<String, String> {
+    let cache = state.frame_cache.lock();
+    let cache = cache.as_ref().ok_or("No frame cache")?;
+
+    let frame = cache
+        .get_frame(grain_id, timestamp_ms)
+        .map_err(|e| e.to_string())?;
+
+    Ok(frame_to_data_url(&frame))
+}

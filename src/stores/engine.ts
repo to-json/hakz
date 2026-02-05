@@ -3,42 +3,73 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { EngineParams } from "../components/perform/Sliders";
+import { getCorpusGrains } from "./corpus";
 
 const [isRunning, setIsRunning] = createSignal(false);
 const [currentGrainId, setCurrentGrainId] = createSignal<number | null>(null);
 const [currentFrameUrl, setCurrentFrameUrl] = createSignal<string | null>(null);
 const [matchConfidence, setMatchConfidence] = createSignal(0);
 const [inputWaveform, setInputWaveform] = createSignal<number[]>([]);
-const [params, setParamsSignal] = createSignal<EngineParams>({
-  input_gain: 1.0,
-  output_gain: 1.0,
-  continuity_weight: 0.5,
-  match_threshold: 0.1,
-});
+const [inputDevice, setInputDevice] = createSignal("default");
+const [outputDevice, setOutputDevice] = createSignal("default");
+const PARAMS_STORAGE_KEY = "hakz-engine-params";
+
+function loadSavedParams(): EngineParams {
+  const defaults: EngineParams = {
+    input_gain: 1.0,
+    output_gain: 1.0,
+    continuity_weight: 0.5,
+    match_threshold: 0.1,
+    min_hold_ms: 100,
+    crossfade_ms: 20,
+  };
+  try {
+    const saved = localStorage.getItem(PARAMS_STORAGE_KEY);
+    if (saved) {
+      return { ...defaults, ...JSON.parse(saved) };
+    }
+  } catch (e) {
+    console.error("Failed to load saved params:", e);
+  }
+  return defaults;
+}
+
+const [params, setParamsSignal] = createSignal<EngineParams>(loadSavedParams());
 
 // Listen for match events from backend
-listen<{ grain_id: number; confidence: number; frame_url: string }>(
+listen<{ grain_id: number; distance: number; timestamp_ms: number }>(
   "grain-match",
   (event) => {
-    setCurrentGrainId(event.payload.grain_id);
-    setMatchConfidence(event.payload.confidence);
-    if (event.payload.frame_url) {
-      setCurrentFrameUrl(event.payload.frame_url);
+    const { grain_id, distance } = event.payload;
+    setCurrentGrainId(grain_id);
+    // Convert distance to confidence (inverse, bounded 0-1)
+    const confidence = Math.max(0, 1 - distance / 10);
+    setMatchConfidence(confidence);
+
+    // Get frame URL from corpus grain thumbnails
+    const grains = getCorpusGrains();
+    const grain = grains.find((g) => g.id === grain_id);
+    if (grain?.thumbnail) {
+      setCurrentFrameUrl(grain.thumbnail);
     }
   }
 );
 
 // Listen for waveform updates
-listen<number[]>("input-waveform", (event) => {
-  setInputWaveform(event.payload);
+listen<{ samples: number[] }>("input-waveform", (event) => {
+  setInputWaveform(event.payload.samples);
 });
 
 async function start() {
   try {
-    await invoke("start_engine");
+    await invoke("start_engine", {
+      inputId: inputDevice(),
+      outputId: outputDevice(),
+    });
     setIsRunning(true);
   } catch (error) {
     console.error("Failed to start engine:", error);
+    throw error;
   }
 }
 
@@ -58,6 +89,13 @@ async function stop() {
 async function setParams(newParams: Partial<EngineParams>) {
   const updated = { ...params(), ...newParams };
   setParamsSignal(updated);
+
+  // Save to localStorage
+  try {
+    localStorage.setItem(PARAMS_STORAGE_KEY, JSON.stringify(updated));
+  } catch (e) {
+    console.error("Failed to save params:", e);
+  }
 
   try {
     await invoke("set_engine_params", { params: updated });
@@ -89,6 +127,11 @@ async function popOutVideo() {
   }
 }
 
+function setDevices(input: string, output: string) {
+  setInputDevice(input);
+  setOutputDevice(output);
+}
+
 export function useEngineStore() {
   return {
     isRunning,
@@ -96,10 +139,13 @@ export function useEngineStore() {
     currentFrameUrl,
     matchConfidence,
     inputWaveform,
+    inputDevice,
+    outputDevice,
     params,
     start,
     stop,
     setParams,
+    setDevices,
     popOutVideo,
   };
 }

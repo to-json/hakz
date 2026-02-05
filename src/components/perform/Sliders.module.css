@@ -1,23 +1,25 @@
 .container {
   display: flex;
-  gap: var(--spacing-xl);
+  flex-wrap: wrap;
+  gap: var(--spacing-md) var(--spacing-lg);
+  justify-content: center;
 }
 
 .slider {
   display: flex;
   align-items: center;
-  gap: var(--spacing-sm);
+  gap: var(--spacing-xs);
 }
 
 .label {
   font-size: var(--font-size-xs);
   color: var(--color-text-secondary);
-  min-width: 60px;
+  min-width: 50px;
   text-align: right;
 }
 
 .range {
-  width: 100px;
+  width: 80px;
   height: 4px;
   background: var(--color-bg-tertiary);
   border-radius: var(--radius-sm);

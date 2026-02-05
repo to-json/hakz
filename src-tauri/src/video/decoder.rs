@@ -3,11 +3,87 @@ use ffmpeg_next::format::{input, Pixel};
 use ffmpeg_next::media::Type;
 use ffmpeg_next::software::scaling::{context::Context as ScalingContext, flag::Flags};
 use ffmpeg_next::util::frame::video::Video;
-use parking_lot::Mutex;
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
 use thiserror::Error;
-use tracing::{debug, error, info, warn};
+use tracing::{info, warn};
+
+// Thread-local cache for scalers to avoid recreating them (and spamming warnings)
+thread_local! {
+    static SCALER_CACHE: RefCell<HashMap<ScalerKey, ScalingContext>> = RefCell::new(HashMap::new());
+}
+
+#[derive(Hash, Eq, PartialEq, Clone)]
+struct ScalerKey {
+    // Store pixel format as i16 since Pixel is repr(i16)
+    src_format: i16,
+    src_width: u32,
+    src_height: u32,
+    dst_width: u32,
+    dst_height: u32,
+}
+
+fn pixel_to_i16(p: Pixel) -> i16 {
+    // Pixel is repr(i16), so we can safely transmute
+    unsafe { std::mem::transmute(p) }
+}
+
+fn get_or_create_scaler(
+    src_format: Pixel,
+    src_width: u32,
+    src_height: u32,
+    dst_width: u32,
+    dst_height: u32,
+) -> Result<ScalingContext, ffmpeg::Error> {
+    let key = ScalerKey {
+        src_format: pixel_to_i16(src_format),
+        src_width,
+        src_height,
+        dst_width,
+        dst_height,
+    };
+
+    SCALER_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some(scaler) = cache.remove(&key) {
+            // Return existing scaler (we remove and re-insert after use)
+            Ok(scaler)
+        } else {
+            // Create new scaler - warning will only appear once per unique config
+            ScalingContext::get(
+                src_format,
+                src_width,
+                src_height,
+                Pixel::RGB24,
+                dst_width,
+                dst_height,
+                Flags::BILINEAR,
+            )
+        }
+    })
+}
+
+fn return_scaler(
+    src_format: Pixel,
+    src_width: u32,
+    src_height: u32,
+    dst_width: u32,
+    dst_height: u32,
+    scaler: ScalingContext,
+) {
+    let key = ScalerKey {
+        src_format: pixel_to_i16(src_format),
+        src_width,
+        src_height,
+        dst_width,
+        dst_height,
+    };
+
+    SCALER_CACHE.with(|cache| {
+        cache.borrow_mut().insert(key, scaler);
+    });
+}
 
 #[derive(Debug, Error)]
 pub enum DecoderError {
@@ -137,15 +213,14 @@ impl VideoDecoder {
         let decoder_ctx = ffmpeg::codec::context::Context::from_parameters(video_stream.parameters())?;
         let mut video_decoder = decoder_ctx.decoder().video()?;
 
-        // Create scaler for YUV -> RGB conversion
-        let mut scaler = ScalingContext::get(
-            video_decoder.format(),
+        // Get cached scaler (warning only appears once per unique config)
+        let src_format = video_decoder.format();
+        let mut scaler = get_or_create_scaler(
+            src_format,
             video_decoder.width(),
             video_decoder.height(),
-            Pixel::RGB24,
             self.width,
             self.height,
-            Flags::BILINEAR,
         )?;
 
         // Seek to timestamp
@@ -158,47 +233,65 @@ impl VideoDecoder {
         let mut output_frame = RgbFrame::new(self.width, self.height);
         let mut found = false;
 
-        for (stream, packet) in input.packets() {
-            if stream.index() == self.video_stream_index {
-                video_decoder.send_packet(&packet)?;
+        let result = 'decode: {
+            for (stream, packet) in input.packets() {
+                if stream.index() == self.video_stream_index {
+                    if video_decoder.send_packet(&packet).is_err() {
+                        continue;
+                    }
 
-                let mut decoded = Video::empty();
-                while video_decoder.receive_frame(&mut decoded).is_ok() {
-                    let pts = decoded.pts().unwrap_or(0);
-                    if pts >= target_pts || !found {
-                        // Convert to RGB
-                        let mut rgb_frame = Video::empty();
-                        scaler.run(&decoded, &mut rgb_frame)?;
+                    let mut decoded = Video::empty();
+                    while video_decoder.receive_frame(&mut decoded).is_ok() {
+                        let pts = decoded.pts().unwrap_or(0);
+                        if pts >= target_pts || !found {
+                            // Convert to RGB
+                            let mut rgb_frame = Video::empty();
+                            if scaler.run(&decoded, &mut rgb_frame).is_err() {
+                                continue;
+                            }
 
-                        // Copy data
-                        let data = rgb_frame.data(0);
-                        let stride = rgb_frame.stride(0);
-                        let width = self.width as usize;
-                        let height = self.height as usize;
+                            // Copy data
+                            let data = rgb_frame.data(0);
+                            let stride = rgb_frame.stride(0);
+                            let width = self.width as usize;
+                            let height = self.height as usize;
 
-                        for y in 0..height {
-                            let src_offset = y * stride;
-                            let dst_offset = y * width * 3;
-                            output_frame.data[dst_offset..dst_offset + width * 3]
-                                .copy_from_slice(&data[src_offset..src_offset + width * 3]);
-                        }
+                            for y in 0..height {
+                                let src_offset = y * stride;
+                                let dst_offset = y * width * 3;
+                                output_frame.data[dst_offset..dst_offset + width * 3]
+                                    .copy_from_slice(&data[src_offset..src_offset + width * 3]);
+                            }
 
-                        output_frame.timestamp_ms = pts as f64 * f64::from(self.time_base) * 1000.0;
-                        found = true;
+                            output_frame.timestamp_ms = pts as f64 * f64::from(self.time_base) * 1000.0;
+                            found = true;
 
-                        if pts >= target_pts {
-                            return Ok(output_frame);
+                            if pts >= target_pts {
+                                break 'decode Ok(output_frame);
+                            }
                         }
                     }
                 }
             }
-        }
 
-        if found {
-            Ok(output_frame)
-        } else {
-            Err(DecoderError::DecodeFailed)
-        }
+            if found {
+                Ok(output_frame)
+            } else {
+                Err(DecoderError::DecodeFailed)
+            }
+        };
+
+        // Return scaler to cache for reuse
+        return_scaler(
+            src_format,
+            video_decoder.width(),
+            video_decoder.height(),
+            self.width,
+            self.height,
+            scaler,
+        );
+
+        result
     }
 
     /// Extract audio track as mono f32 samples

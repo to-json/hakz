@@ -89,6 +89,11 @@ function selectGrain(id: number) {
   setSelectedGrainId(id);
 }
 
+// Direct accessor for use outside of components (e.g., event listeners)
+export function getCorpusGrains() {
+  return grains();
+}
+
 export function useCorpusStore() {
   return {
     grains,

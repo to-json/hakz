@@ -8,6 +8,9 @@ pub struct AtomicParams {
     continuity_weight: AtomicU32,
     match_threshold: AtomicU32,
     k_neighbors: AtomicU32,
+    // New grain timing params
+    min_hold_ms: AtomicU32,
+    crossfade_ms: AtomicU32,
 }
 
 impl AtomicParams {
@@ -18,6 +21,8 @@ impl AtomicParams {
             continuity_weight: AtomicU32::new(f32_to_u32(0.5)),
             match_threshold: AtomicU32::new(f32_to_u32(0.1)),
             k_neighbors: AtomicU32::new(5),
+            min_hold_ms: AtomicU32::new(f32_to_u32(100.0)),  // 100ms default
+            crossfade_ms: AtomicU32::new(f32_to_u32(20.0)),  // 20ms default
         }
     }
 
@@ -62,6 +67,22 @@ impl AtomicParams {
     pub fn set_k_neighbors(&self, value: usize) {
         self.k_neighbors.store(value as u32, Ordering::Relaxed);
     }
+
+    pub fn min_hold_ms(&self) -> f32 {
+        u32_to_f32(self.min_hold_ms.load(Ordering::Relaxed))
+    }
+
+    pub fn set_min_hold_ms(&self, value: f32) {
+        self.min_hold_ms.store(f32_to_u32(value), Ordering::Relaxed);
+    }
+
+    pub fn crossfade_ms(&self) -> f32 {
+        u32_to_f32(self.crossfade_ms.load(Ordering::Relaxed))
+    }
+
+    pub fn set_crossfade_ms(&self, value: f32) {
+        self.crossfade_ms.store(f32_to_u32(value), Ordering::Relaxed);
+    }
 }
 
 impl Default for AtomicParams {
@@ -88,6 +109,8 @@ pub struct EngineParams {
     pub continuity_weight: f32,
     pub match_threshold: f32,
     pub k_neighbors: usize,
+    pub min_hold_ms: f32,
+    pub crossfade_ms: f32,
 }
 
 impl EngineParams {
@@ -98,6 +121,8 @@ impl EngineParams {
             continuity_weight: 0.5,
             match_threshold: 0.1,
             k_neighbors: 5,
+            min_hold_ms: 100.0,
+            crossfade_ms: 20.0,
         }
     }
 
@@ -107,6 +132,8 @@ impl EngineParams {
         atomic.set_continuity_weight(self.continuity_weight);
         atomic.set_match_threshold(self.match_threshold);
         atomic.set_k_neighbors(self.k_neighbors);
+        atomic.set_min_hold_ms(self.min_hold_ms);
+        atomic.set_crossfade_ms(self.crossfade_ms);
     }
 
     pub fn from_atomic(atomic: &AtomicParams) -> Self {
@@ -116,6 +143,8 @@ impl EngineParams {
             continuity_weight: atomic.continuity_weight(),
             match_threshold: atomic.match_threshold(),
             k_neighbors: atomic.k_neighbors(),
+            min_hold_ms: atomic.min_hold_ms(),
+            crossfade_ms: atomic.crossfade_ms(),
         }
     }
 }

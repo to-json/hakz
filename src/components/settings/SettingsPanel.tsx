@@ -1,6 +1,7 @@
-import { Component, For, createResource, createSignal } from "solid-js";
+import { Component, createResource, createSignal } from "solid-js";
 import { DevicePicker } from "./DevicePicker";
 import { invoke } from "@tauri-apps/api/core";
+import { useEngineStore } from "../../stores/engine";
 import styles from "./SettingsPanel.module.css";
 
 interface SettingsPanelProps {
@@ -15,6 +16,8 @@ interface DeviceInfo {
 }
 
 export const SettingsPanel: Component<SettingsPanelProps> = (props) => {
+  const engine = useEngineStore();
+
   const [devices] = createResource(async () => {
     try {
       return await invoke<DeviceInfo[]>("get_audio_devices");
@@ -24,22 +27,16 @@ export const SettingsPanel: Component<SettingsPanelProps> = (props) => {
     }
   });
 
-  const [inputDevice, setInputDevice] = createSignal("default");
-  const [outputDevice, setOutputDevice] = createSignal("default");
+  const [inputDevice, setInputDevice] = createSignal(engine.inputDevice());
+  const [outputDevice, setOutputDevice] = createSignal(engine.outputDevice());
 
   const inputDevices = () => devices()?.filter((d) => d.is_input) ?? [];
   const outputDevices = () => devices()?.filter((d) => !d.is_input) ?? [];
 
   const handleApply = async () => {
-    try {
-      await invoke("set_audio_device", {
-        inputId: inputDevice(),
-        outputId: outputDevice(),
-      });
-      props.onClose();
-    } catch (e) {
-      console.error("Failed to set audio devices:", e);
-    }
+    // Update engine store with selected devices
+    engine.setDevices(inputDevice(), outputDevice());
+    props.onClose();
   };
 
   return (

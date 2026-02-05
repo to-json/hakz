@@ -14,13 +14,15 @@ pub struct GrainPlayer {
     next_grain_id: AtomicU32,
     position: AtomicU32,
     crossfade_position: AtomicU32,
-    crossfade_samples: u32,
+    crossfade_samples: AtomicU32,
     is_crossfading: AtomicBool,
     sample_rate: u32,
 }
 
 impl GrainPlayer {
     pub fn new(params: Arc<AtomicParams>, sample_rate: u32) -> Self {
+        let crossfade_ms = params.crossfade_ms();
+        let crossfade_samples = (sample_rate as f32 * crossfade_ms / 1000.0) as u32;
         Self {
             grains: Arc::new(RwLock::new(Vec::new())),
             params,
@@ -28,7 +30,7 @@ impl GrainPlayer {
             next_grain_id: AtomicU32::new(u32::MAX),
             position: AtomicU32::new(0),
             crossfade_position: AtomicU32::new(0),
-            crossfade_samples: (sample_rate as f32 * 0.01) as u32, // 10ms crossfade
+            crossfade_samples: AtomicU32::new(crossfade_samples),
             is_crossfading: AtomicBool::new(false),
             sample_rate,
         }
@@ -46,6 +48,11 @@ impl GrainPlayer {
         if grain_id != current {
             self.next_grain_id.store(grain_id, Ordering::Relaxed);
             if current != u32::MAX {
+                // Update crossfade duration from params
+                let crossfade_ms = self.params.crossfade_ms();
+                let cf_samples = (self.sample_rate as f32 * crossfade_ms / 1000.0) as u32;
+                self.crossfade_samples.store(cf_samples.max(1), Ordering::Relaxed);
+
                 self.is_crossfading.store(true, Ordering::Relaxed);
                 self.crossfade_position.store(0, Ordering::Relaxed);
             } else {
@@ -86,7 +93,7 @@ impl GrainPlayer {
             if next_id != u32::MAX && (next_id as usize) < grains.len() {
                 let next_grain = &grains[next_id as usize];
                 let cf_pos = self.crossfade_position.load(Ordering::Relaxed);
-                let cf_samples = self.crossfade_samples;
+                let cf_samples = self.crossfade_samples.load(Ordering::Relaxed);
 
                 if cf_pos < cf_samples && !next_grain.is_empty() {
                     let fade_out = 1.0 - (cf_pos as f32 / cf_samples as f32);

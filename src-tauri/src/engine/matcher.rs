@@ -1,6 +1,7 @@
 use std::sync::Arc;
+use std::time::Instant;
 
-use crate::corpus::{CorpusIndex, CorpusStats};
+use crate::corpus::CorpusIndex;
 use crate::dsp::{features, fft::FftProcessor, mfcc::MfccExtractor, FeatureVector};
 
 use super::params::AtomicParams;
@@ -15,6 +16,7 @@ pub struct RealtimeMatcher {
     buffer_pos: usize,
     last_match: Option<u32>,
     last_match_distance: f32,
+    last_match_time: Instant,
     prev_spectrum: Vec<f32>,
     sample_rate: u32,
 }
@@ -36,6 +38,7 @@ impl RealtimeMatcher {
             buffer_pos: 0,
             last_match: None,
             last_match_distance: f32::MAX,
+            last_match_time: Instant::now(),
             prev_spectrum: vec![0.0; spectrum_size],
             sample_rate,
         }
@@ -106,6 +109,7 @@ impl RealtimeMatcher {
         let k = self.params.k_neighbors();
         let continuity_weight = self.params.continuity_weight();
         let threshold = self.params.match_threshold();
+        let min_hold_ms = self.params.min_hold_ms();
 
         let feature_array = features.to_array();
 
@@ -139,10 +143,15 @@ impl RealtimeMatcher {
             }
         }
 
-        // Hysteresis: only switch if significantly better
+        // Check minimum hold time
+        let now = Instant::now();
+        let hold_elapsed_ms = now.duration_since(self.last_match_time).as_millis() as f32;
+        let can_switch = hold_elapsed_ms >= min_hold_ms;
+
+        // Hysteresis: only switch if significantly better AND hold time elapsed
         let should_switch = if let Some(last_id) = self.last_match {
             if best_id != last_id {
-                best_score < self.last_match_distance * (1.0 - threshold)
+                can_switch && best_score < self.last_match_distance * (1.0 - threshold)
             } else {
                 true
             }
@@ -152,6 +161,9 @@ impl RealtimeMatcher {
 
         if should_switch {
             let changed = self.last_match != Some(best_id);
+            if changed {
+                self.last_match_time = now;
+            }
             self.last_match = Some(best_id);
             self.last_match_distance = best_score;
 
@@ -177,6 +189,7 @@ impl RealtimeMatcher {
         self.buffer_pos = 0;
         self.last_match = None;
         self.last_match_distance = f32::MAX;
+        self.last_match_time = Instant::now();
         self.prev_spectrum.fill(0.0);
     }
 }

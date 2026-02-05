@@ -1,4 +1,5 @@
 import { Component, Show, createSignal } from "solid-js";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { DropZone } from "./DropZone";
 import { ImportProgress } from "./ImportProgress";
 import { ScatterPlot } from "./ScatterPlot";
@@ -15,10 +16,41 @@ export const LibraryTab: Component = () => {
   const [viewMode, setViewMode] = createSignal<ViewMode>("scatter");
   const [configOpen, setConfigOpen] = createSignal(false);
 
+  const handleSave = async () => {
+    const path = await save({
+      filters: [{ name: "HaKZ Project", extensions: ["hakz"] }],
+      defaultPath: "project.hakz",
+    });
+    if (path) {
+      await corpus.saveProject(path);
+    }
+  };
+
+  const handleLoad = async () => {
+    const path = await open({
+      filters: [{ name: "HaKZ Project", extensions: ["hakz"] }],
+      multiple: false,
+    });
+    if (path && typeof path === "string") {
+      await corpus.loadProject(path);
+    }
+  };
+
   return (
     <div class={styles.container}>
       <Show when={!corpus.isLoaded() && !corpus.isAnalyzing()}>
-        <DropZone onDrop={corpus.analyzeVideo} />
+        <div class={styles.emptyState}>
+          <DropZone onDrop={corpus.analyzeVideo} />
+          <div class={styles.emptyActions}>
+            <button class={styles.settingsLink} onClick={() => setConfigOpen(true)}>
+              Analysis Settings
+            </button>
+            <span class={styles.separator}>•</span>
+            <button class={styles.loadLink} onClick={handleLoad}>
+              Load Project
+            </button>
+          </div>
+        </div>
       </Show>
 
       <Show when={corpus.isAnalyzing()}>
@@ -59,12 +91,20 @@ export const LibraryTab: Component = () => {
             <span class={styles.duration}>{formatDuration(corpus.duration())}</span>
           </div>
 
-          <button
-            class={styles.configButton}
-            onClick={() => setConfigOpen((prev) => !prev)}
-          >
-            Settings
-          </button>
+          <div class={styles.toolbarRight}>
+            <button class={styles.saveButton} onClick={handleSave}>
+              Save
+            </button>
+            <button class={styles.loadButton} onClick={handleLoad}>
+              Load
+            </button>
+            <button
+              class={styles.configButton}
+              onClick={() => setConfigOpen((prev) => !prev)}
+            >
+              Settings
+            </button>
+          </div>
         </div>
 
         <div class={styles.content}>
@@ -95,13 +135,14 @@ export const LibraryTab: Component = () => {
           </Show>
         </div>
 
-        <Show when={configOpen()}>
-          <AnalysisConfig
-            config={corpus.analysisConfig()}
-            onConfigChange={corpus.setAnalysisConfig}
-            onClose={() => setConfigOpen(false)}
-          />
-        </Show>
+      </Show>
+
+      <Show when={configOpen()}>
+        <AnalysisConfig
+          config={corpus.analysisConfig()}
+          onConfigChange={corpus.setAnalysisConfig}
+          onClose={() => setConfigOpen(false)}
+        />
       </Show>
     </div>
   );

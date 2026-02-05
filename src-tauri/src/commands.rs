@@ -1,12 +1,13 @@
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
+use std::thread::{self, JoinHandle};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tracing::{debug, error, info};
 
-use crate::audio::{device::DeviceInfo, stream::AudioManager, AudioRingBuffer};
+use crate::audio::{device::DeviceInfo, stream::AudioManager, AudioRingBuffer, SplitRingBuffer};
 use crate::corpus::{
     Corpus, CorpusGrain, CorpusIndex, IndexData, ProjectFile, ProjectionCoords,
 };
@@ -17,7 +18,9 @@ use crate::dsp::{
     onset::segment_audio,
     FeatureVector,
 };
-use crate::engine::{params::EngineParams, AtomicParams, Engine, GrainPlayer, RealtimeMatcher};
+use crate::engine::{
+    params::EngineParams, AtomicParams, AudioProcessor, Engine, GrainPlayer, RealtimeMatcher,
+};
 use crate::video::{
     decoder::VideoDecoder, frame_cache::FrameCache, thumbnail::frame_to_data_url,
 };
@@ -32,6 +35,9 @@ pub struct AppState {
     pub params: Arc<AtomicParams>,
     pub analysis_progress: AtomicU32,
     pub projection: Mutex<Option<ProjectionCoords>>,
+    // Processing thread state
+    pub processor_handle: Mutex<Option<JoinHandle<()>>>,
+    pub processor_running: Arc<AtomicBool>,
 }
 
 impl AppState {
@@ -45,6 +51,8 @@ impl AppState {
             params: Arc::new(AtomicParams::new()),
             analysis_progress: AtomicU32::new(0),
             projection: Mutex::new(None),
+            processor_handle: Mutex::new(None),
+            processor_running: Arc::new(AtomicBool::new(false)),
         }
     }
 }
@@ -416,29 +424,104 @@ pub async fn load_project(
 
 // Engine commands
 #[tauri::command]
-pub fn start_engine(state: State<'_, AppState>) -> Result<(), String> {
+pub fn start_engine(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input_id: String,
+    output_id: String,
+) -> Result<(), String> {
+    // Check if corpus is loaded
+    let corpus = state.corpus.lock();
+    let corpus = corpus.as_ref().ok_or("No corpus loaded. Please analyze a video first.")?;
+
+    // Check if index is built
+    let index = state.index.lock();
+    let index = index.as_ref().ok_or("No index built. Please analyze a video first.")?;
+
     let sample_rate = state.audio_manager.sample_rate();
 
+    // Create engine and load grains
     let engine = Engine::new(sample_rate);
+    let grain_audio: Vec<Vec<f32>> = corpus.grains.iter().map(|g| g.audio_data.clone()).collect();
+    engine.player.load_grains(grain_audio);
 
-    // Load grain audio data
-    if let Some(corpus) = state.corpus.lock().as_ref() {
-        let grain_audio: Vec<Vec<f32>> = corpus.grains.iter().map(|g| g.audio_data.clone()).collect();
-        engine.player.load_grains(grain_audio);
-    }
+    // Collect grain timestamps for event emission
+    let grain_timestamps: Vec<f64> = corpus.grains.iter().map(|g| g.timestamp_ms).collect();
+
+    // Create split ring buffers for audio pipeline
+    let buffer_size = 8192;
+    let buffers = SplitRingBuffer::new(buffer_size);
+
+    // Create matcher with corpus index
+    let fft_size = 2048;
+    let matcher = RealtimeMatcher::new(
+        Arc::clone(index),
+        Arc::clone(&state.params),
+        sample_rate,
+        fft_size,
+    );
+
+    // Set up running flag
+    let running = Arc::clone(&state.processor_running);
+    running.store(true, Ordering::SeqCst);
+
+    // Create processor
+    let mut processor = AudioProcessor::new(
+        buffers.input_to_engine.consumer,
+        buffers.engine_to_output.producer,
+        matcher,
+        Arc::clone(&engine.player),
+        app.clone(),
+        grain_timestamps,
+        Arc::clone(&running),
+    );
+
+    // Spawn processing thread
+    let processor_handle = thread::spawn(move || {
+        processor.run();
+    });
+
+    // Start audio streams
+    // Input writes to input_to_engine.producer
+    // Output reads from engine_to_output.consumer
+    state
+        .audio_manager
+        .start(
+            input_id,
+            output_id,
+            buffers.input_to_engine.producer,
+            buffers.engine_to_output.consumer,
+        )
+        .map_err(|e| e.to_string())?;
 
     engine.start();
     *state.engine.lock() = Some(Arc::new(engine));
+    *state.processor_handle.lock() = Some(processor_handle);
 
-    info!("Engine started");
+    info!("Engine started with audio pipeline");
     Ok(())
 }
 
 #[tauri::command]
 pub fn stop_engine(state: State<'_, AppState>) -> Result<(), String> {
+    // Signal processor to stop
+    state.processor_running.store(false, Ordering::SeqCst);
+
+    // Stop audio streams first
+    state.audio_manager.stop();
+
+    // Wait for processor thread to finish
+    if let Some(handle) = state.processor_handle.lock().take() {
+        if let Err(e) = handle.join() {
+            error!("Processor thread panicked: {:?}", e);
+        }
+    }
+
+    // Stop engine
     if let Some(engine) = state.engine.lock().as_ref() {
         engine.stop();
     }
+
     info!("Engine stopped");
     Ok(())
 }

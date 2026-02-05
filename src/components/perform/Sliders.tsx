@@ -6,6 +6,8 @@ export interface EngineParams {
   output_gain: number;
   continuity_weight: number;
   match_threshold: number;
+  min_hold_ms: number;
+  crossfade_ms: number;
 }
 
 interface SlidersProps {
@@ -90,6 +92,42 @@ export const Sliders: Component<SlidersProps> = (props) => {
         <span class={styles.value}>
           {(props.params.match_threshold * 100).toFixed(0)}%
         </span>
+      </div>
+
+      <div class={styles.slider}>
+        <label class={styles.label}>Hold</label>
+        <input
+          type="range"
+          class={styles.range}
+          min="0"
+          max="500"
+          step="10"
+          value={props.params.min_hold_ms}
+          onInput={(e) =>
+            props.onParamsChange({
+              min_hold_ms: parseFloat(e.target.value),
+            })
+          }
+        />
+        <span class={styles.value}>{props.params.min_hold_ms.toFixed(0)}ms</span>
+      </div>
+
+      <div class={styles.slider}>
+        <label class={styles.label}>Crossfade</label>
+        <input
+          type="range"
+          class={styles.range}
+          min="5"
+          max="200"
+          step="5"
+          value={props.params.crossfade_ms}
+          onInput={(e) =>
+            props.onParamsChange({
+              crossfade_ms: parseFloat(e.target.value),
+            })
+          }
+        />
+        <span class={styles.value}>{props.params.crossfade_ms.toFixed(0)}ms</span>
       </div>
     </div>
   );

@@ -101,6 +101,35 @@ export const PerformTab: Component = () => {
                   ? "Minimal"
                   : "Video Only"}
             </button>
+            <Show
+              when={engine.audioFileName()}
+              fallback={
+                <button
+                  class={styles.viewButton}
+                  onClick={engine.loadAudioFile}
+                  disabled={engine.isRunning()}
+                  title="Load audio file as input"
+                >
+                  File Input
+                </button>
+              }
+            >
+              <div class={styles.audioFileLoaded}>
+                <span class={styles.audioFileName} title={engine.audioFileName()!}>
+                  {engine.audioFileName()!.length > 18
+                    ? engine.audioFileName()!.slice(0, 15) + "..."
+                    : engine.audioFileName()!}
+                </span>
+                <button
+                  class={styles.clearFileButton}
+                  onClick={engine.clearAudioFile}
+                  disabled={engine.isRunning()}
+                  title="Clear audio file"
+                >
+                  &times;
+                </button>
+              </div>
+            </Show>
           </div>
 
           <div class={styles.controlsCenter}>

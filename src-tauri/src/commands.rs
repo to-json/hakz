@@ -7,7 +7,10 @@ use std::thread::{self, JoinHandle};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tracing::{debug, error, info};
 
-use crate::audio::{device::DeviceInfo, stream::AudioManager, AudioRingBuffer, SplitRingBuffer};
+use crate::audio::{
+    device::DeviceInfo, file_reader::FileReaderThread, stream::AudioManager, AudioRingBuffer,
+    SplitRingBuffer,
+};
 use crate::corpus::{
     Corpus, CorpusGrain, CorpusIndex, IndexData, ProjectFile, ProjectionCoords,
 };
@@ -39,6 +42,8 @@ pub struct AppState {
     // Processing thread state
     pub processor_handle: Mutex<Option<JoinHandle<()>>>,
     pub processor_running: Arc<AtomicBool>,
+    // File reader for audio file input mode
+    pub file_reader_handle: Mutex<Option<FileReaderThread>>,
 }
 
 impl AppState {
@@ -54,6 +59,7 @@ impl AppState {
             projection: Mutex::new(None),
             processor_handle: Mutex::new(None),
             processor_running: Arc::new(AtomicBool::new(false)),
+            file_reader_handle: Mutex::new(None),
         }
     }
 }
@@ -76,7 +82,7 @@ pub struct AnalysisConfig {
 impl Default for AnalysisConfig {
     fn default() -> Self {
         Self {
-            fft_size: 2048,
+            fft_size: 1024,
             hop_size: 256,
             onset_threshold: 0.2,
             min_grain_ms: 50.0,
@@ -140,6 +146,7 @@ pub fn start_audio(
             output_id,
             input_buffer.producer,
             output_buffer.consumer,
+            44100, // passthrough doesn't need precise rate
         )
         .map_err(|e| e.to_string())?;
 
@@ -180,12 +187,18 @@ pub async fn analyze_video(
     let video_height = decoder.height();
     let duration_ms = decoder.duration_ms();
 
-    // Extract audio from proxy (predictable PCM/mono)
-    let (audio_samples, sample_rate) = decoder.extract_audio().map_err(|e| e.to_string())?;
+    // Extract audio from proxy and resample to standard analysis rate.
+    // 22050 Hz is plenty for matching features (MFCCs, centroid) and keeps
+    // both corpus analysis and real-time matching on the same frequency scale.
+    const ANALYSIS_RATE: u32 = 22050;
+    let (raw_audio, native_rate) = decoder.extract_audio().map_err(|e| e.to_string())?;
+    let audio_samples = crate::audio::file_reader::resample_linear(&raw_audio, native_rate, ANALYSIS_RATE);
+    let sample_rate = ANALYSIS_RATE;
     info!(
-        "Extracted {} samples at {} Hz",
+        "Extracted {} samples at {} Hz (resampled from {} Hz)",
         audio_samples.len(),
-        sample_rate
+        sample_rate,
+        native_rate
     );
 
     state.analysis_progress.store(30, Ordering::SeqCst);
@@ -246,8 +259,10 @@ pub async fn analyze_video(
 
             // Other features
             features.centroid = spectral_centroid(&magnitude_spectrum, sample_rate as f32, config.fft_size);
-            features.rms = rms(segment);
-            features.zcr = zero_crossing_rate(segment);
+            // Use same window as real-time matcher (fft_size samples) for consistent comparison
+            let fft_window = &segment[..config.fft_size];
+            features.rms = rms(fft_window);
+            features.zcr = zero_crossing_rate(fft_window);
 
             corpus_grain.features = features.to_array();
         }
@@ -440,6 +455,7 @@ pub fn start_engine(
     state: State<'_, AppState>,
     input_id: String,
     output_id: String,
+    audio_file_path: Option<String>,
 ) -> Result<(), String> {
     // Check if corpus is loaded
     let corpus = state.corpus.lock();
@@ -449,7 +465,11 @@ pub fn start_engine(
     let index = state.index.lock();
     let index = index.as_ref().ok_or("No index built. Please analyze a video first.")?;
 
-    let sample_rate = state.audio_manager.sample_rate();
+    // The matcher MUST use the same sample rate the corpus was analyzed at,
+    // otherwise MFCC mel filterbanks and spectral centroid are on different
+    // frequency scales and features won't match.
+    // Grain audio data is also stored at this rate, so playback should match.
+    let sample_rate = corpus.sample_rate;
 
     // Create engine and load grains
     let engine = Engine::new(sample_rate);
@@ -463,8 +483,9 @@ pub fn start_engine(
     let buffer_size = 8192;
     let buffers = SplitRingBuffer::new(buffer_size);
 
-    // Create matcher with corpus index
-    let fft_size = 2048;
+    // Create matcher with corpus index — MUST use same fft_size and sample rate
+    // as corpus analysis so features (MFCCs, centroid) are on the same scale
+    let fft_size = 1024;
     let matcher = RealtimeMatcher::new(
         Arc::clone(index),
         Arc::clone(&state.params),
@@ -492,18 +513,37 @@ pub fn start_engine(
         processor.run();
     });
 
-    // Start audio streams
-    // Input writes to input_to_engine.producer
-    // Output reads from engine_to_output.consumer
-    state
-        .audio_manager
-        .start(
-            input_id,
-            output_id,
+    if let Some(ref path) = audio_file_path {
+        // File input mode: decode audio file and feed via FileReaderThread
+        info!("Starting engine with audio file input: {}", path);
+        let samples = crate::audio::file_reader::decode_audio_file(path, sample_rate)?;
+
+        let file_reader = FileReaderThread::new(
+            samples,
+            sample_rate,
             buffers.input_to_engine.producer,
-            buffers.engine_to_output.consumer,
-        )
-        .map_err(|e| e.to_string())?;
+            Arc::clone(&state.processor_running),
+        );
+        *state.file_reader_handle.lock() = Some(file_reader);
+
+        // Output-only: no mic input needed
+        state
+            .audio_manager
+            .start_output_only(output_id, buffers.engine_to_output.consumer, sample_rate)
+            .map_err(|e| e.to_string())?;
+    } else {
+        // Mic input mode — decimate mic to corpus rate in the input callback
+        state
+            .audio_manager
+            .start(
+                input_id,
+                output_id,
+                buffers.input_to_engine.producer,
+                buffers.engine_to_output.consumer,
+                sample_rate,
+            )
+            .map_err(|e| e.to_string())?;
+    }
 
     engine.start();
     *state.engine.lock() = Some(Arc::new(engine));
@@ -518,7 +558,12 @@ pub fn stop_engine(state: State<'_, AppState>) -> Result<(), String> {
     // Signal processor to stop
     state.processor_running.store(false, Ordering::SeqCst);
 
-    // Stop audio streams first
+    // Stop file reader thread if active (before stopping audio so buffer drains)
+    if let Some(mut reader) = state.file_reader_handle.lock().take() {
+        reader.stop();
+    }
+
+    // Stop audio streams
     state.audio_manager.stop();
 
     // Wait for processor thread to finish
@@ -555,6 +600,21 @@ pub async fn get_frame(
 
     let frame = cache
         .get_frame(grain_id, timestamp_ms)
+        .map_err(|e| e.to_string())?;
+
+    Ok(frame_to_data_url(&frame))
+}
+
+#[tauri::command]
+pub async fn get_video_frame(
+    state: State<'_, AppState>,
+    timestamp_ms: f64,
+) -> Result<String, String> {
+    let cache = state.frame_cache.lock();
+    let cache = cache.as_ref().ok_or("No frame cache")?;
+
+    let frame = cache
+        .decode_frame_at(timestamp_ms)
         .map_err(|e| e.to_string())?;
 
     Ok(frame_to_data_url(&frame))

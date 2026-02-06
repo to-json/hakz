@@ -15,6 +15,20 @@ export async function openVideoFile(): Promise<string | null> {
   return typeof result === "string" ? result : null;
 }
 
+export async function openAudioFile(): Promise<string | null> {
+  const result = await open({
+    multiple: false,
+    filters: [
+      {
+        name: "Audio",
+        extensions: ["wav", "mp3", "flac", "ogg", "aiff", "aif", "m4a"],
+      },
+    ],
+  });
+
+  return typeof result === "string" ? result : null;
+}
+
 export async function openProjectFile(): Promise<string | null> {
   const result = await open({
     multiple: false,

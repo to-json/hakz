@@ -34,6 +34,12 @@ enum AudioCommand {
         output_id: String,
         producer: Producer<f32>,
         consumer: Consumer<f32>,
+        target_sample_rate: u32,
+    },
+    StartOutputOnly {
+        output_id: String,
+        consumer: Consumer<f32>,
+        sample_rate: u32,
     },
     Stop,
     Shutdown,
@@ -74,6 +80,7 @@ impl AudioManager {
         output_id: String,
         producer: Producer<f32>,
         consumer: Consumer<f32>,
+        target_sample_rate: u32,
     ) -> Result<(), StreamError> {
         self.cmd_tx
             .send(AudioCommand::Start {
@@ -81,6 +88,22 @@ impl AudioManager {
                 output_id,
                 producer,
                 consumer,
+                target_sample_rate,
+            })
+            .map_err(|_| StreamError::ThreadError)
+    }
+
+    pub fn start_output_only(
+        &self,
+        output_id: String,
+        consumer: Consumer<f32>,
+        sample_rate: u32,
+    ) -> Result<(), StreamError> {
+        self.cmd_tx
+            .send(AudioCommand::StartOutputOnly {
+                output_id,
+                consumer,
+                sample_rate,
             })
             .map_err(|_| StreamError::ThreadError)
     }
@@ -128,12 +151,13 @@ fn audio_thread(
                 output_id,
                 producer,
                 consumer,
+                target_sample_rate,
             }) => {
                 // Stop existing streams
                 input_stream.take();
                 output_stream.take();
 
-                match start_streams(&input_id, &output_id, producer, consumer, &sample_rate) {
+                match start_streams(&input_id, &output_id, producer, consumer, target_sample_rate, &sample_rate) {
                     Ok((input, output)) => {
                         input_stream = Some(input);
                         output_stream = Some(output);
@@ -142,6 +166,26 @@ fn audio_thread(
                     }
                     Err(e) => {
                         error!("Failed to start audio: {}", e);
+                    }
+                }
+            }
+            Ok(AudioCommand::StartOutputOnly {
+                output_id,
+                consumer,
+                sample_rate: sr,
+            }) => {
+                // Stop existing streams
+                input_stream.take();
+                output_stream.take();
+
+                match start_output_stream(&output_id, consumer, sr, &sample_rate) {
+                    Ok(output) => {
+                        output_stream = Some(output);
+                        running.store(true, Ordering::SeqCst);
+                        info!("Output-only audio stream started");
+                    }
+                    Err(e) => {
+                        error!("Failed to start output audio: {}", e);
                     }
                 }
             }
@@ -171,6 +215,7 @@ fn start_streams(
     output_id: &str,
     mut producer: Producer<f32>,
     mut consumer: Consumer<f32>,
+    target_sample_rate: u32,
     sample_rate_out: &Arc<AtomicU32>,
 ) -> Result<(Stream, Stream), StreamError> {
     let input_device = get_input_device(input_id)?;
@@ -179,24 +224,39 @@ fn start_streams(
     let input_config = get_preferred_config(&input_device, true)?;
     let output_config = get_preferred_config(&output_device, false)?;
 
-    let sr = input_config.sample_rate().0;
-    sample_rate_out.store(sr, Ordering::SeqCst);
+    let device_sr = input_config.sample_rate().0;
+    sample_rate_out.store(target_sample_rate, Ordering::SeqCst);
     let channels = input_config.channels() as usize;
 
-    info!("Starting audio: {} Hz, {} channels", sr, channels);
+    // Decimation ratio from device rate to target rate
+    let ratio = device_sr as f64 / target_sample_rate as f64;
 
-    // Input stream
+    info!(
+        "Starting audio: device {} Hz -> target {} Hz (ratio {:.3}), {} ch",
+        device_sr, target_sample_rate, ratio, channels
+    );
+
+    // Input stream — downsample to target_sample_rate via accumulator
+    let mut accum = 0.0f64;
     let input_stream = input_device.build_input_stream(
         &input_config.into(),
         move |data: &[f32], _: &cpal::InputCallbackInfo| {
-            if channels == 2 {
-                for chunk in data.chunks(2) {
+            if channels >= 2 {
+                for chunk in data.chunks(channels) {
                     let mono = (chunk[0] + chunk.get(1).copied().unwrap_or(0.0)) * 0.5;
-                    let _ = producer.push(mono);
+                    accum += 1.0;
+                    if accum >= ratio {
+                        accum -= ratio;
+                        let _ = producer.push(mono);
+                    }
                 }
             } else {
                 for &sample in data {
-                    let _ = producer.push(sample);
+                    accum += 1.0;
+                    if accum >= ratio {
+                        accum -= ratio;
+                        let _ = producer.push(sample);
+                    }
                 }
             }
         },
@@ -204,10 +264,15 @@ fn start_streams(
         None,
     )?;
 
-    // Output stream
+    // Output stream at target sample rate
     let output_channels = output_config.channels() as usize;
+    let out_config = cpal::StreamConfig {
+        channels: output_config.channels(),
+        sample_rate: cpal::SampleRate(target_sample_rate),
+        buffer_size: cpal::BufferSize::Default,
+    };
     let output_stream = output_device.build_output_stream(
-        &output_config.into(),
+        &out_config,
         move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
             for frame in data.chunks_mut(output_channels) {
                 let sample = consumer.pop().unwrap_or(0.0);
@@ -224,6 +289,48 @@ fn start_streams(
     output_stream.play()?;
 
     Ok((input_stream, output_stream))
+}
+
+fn start_output_stream(
+    output_id: &str,
+    mut consumer: Consumer<f32>,
+    sr: u32,
+    sample_rate_out: &Arc<AtomicU32>,
+) -> Result<Stream, StreamError> {
+    let output_device = get_output_device(output_id)?;
+    let output_config = get_preferred_config(&output_device, false)?;
+
+    sample_rate_out.store(sr, Ordering::SeqCst);
+    let output_channels = output_config.channels() as usize;
+
+    // Override the config sample rate to match our file's rate
+    let config = cpal::StreamConfig {
+        channels: output_config.channels(),
+        sample_rate: cpal::SampleRate(sr),
+        buffer_size: cpal::BufferSize::Default,
+    };
+
+    info!(
+        "Starting output-only stream: {} Hz, {} channels",
+        sr, output_channels
+    );
+
+    let output_stream = output_device.build_output_stream(
+        &config,
+        move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
+            for frame in data.chunks_mut(output_channels) {
+                let sample = consumer.pop().unwrap_or(0.0);
+                for ch in frame.iter_mut() {
+                    *ch = sample;
+                }
+            }
+        },
+        |err| error!("Output stream error: {}", err),
+        None,
+    )?;
+
+    output_stream.play()?;
+    Ok(output_stream)
 }
 
 fn get_preferred_config(

@@ -23,6 +23,7 @@ use crate::engine::{
 };
 use crate::video::{
     decoder::VideoDecoder, frame_cache::FrameCache, thumbnail::frame_to_data_url,
+    transcode::{proxy_path_for, transcode_to_proxy},
 };
 
 /// Global application state
@@ -166,16 +167,20 @@ pub async fn analyze_video(
     info!("Analyzing video: {}", video_path);
     state.analysis_progress.store(0, Ordering::SeqCst);
 
-    // Open video
-    let decoder = VideoDecoder::open(&video_path).map_err(|e| e.to_string())?;
-    let video_width = decoder.width();
-    let video_height = decoder.height();
-    let duration_ms = decoder.duration_ms();
+    // Transcode to keyframeless MJPEG proxy
+    let proxy_path = transcode_to_proxy(&video_path).map_err(|e| e.to_string())?;
+    info!("Using proxy: {}", proxy_path);
 
     state.analysis_progress.store(10, Ordering::SeqCst);
     let _ = app.emit("analysis-progress", 10);
 
-    // Extract audio
+    // Open proxy for all downstream operations
+    let decoder = VideoDecoder::open(&proxy_path).map_err(|e| e.to_string())?;
+    let video_width = decoder.width();
+    let video_height = decoder.height();
+    let duration_ms = decoder.duration_ms();
+
+    // Extract audio from proxy (predictable PCM/mono)
     let (audio_samples, sample_rate) = decoder.extract_audio().map_err(|e| e.to_string())?;
     info!(
         "Extracted {} samples at {} Hz",
@@ -278,9 +283,9 @@ pub async fn analyze_video(
     // Compute PCA projection
     let projection = crate::corpus::project::compute_pca_projection(&features, index.stats());
 
-    // Create frame cache
+    // Create frame cache from proxy
     let frame_cache = FrameCache::new(
-        VideoDecoder::open(&video_path).map_err(|e| e.to_string())?,
+        VideoDecoder::open(&proxy_path).map_err(|e| e.to_string())?,
         100,
     );
 
@@ -307,7 +312,7 @@ pub async fn analyze_video(
         projection: projection.coords.clone(),
     };
 
-    // Store in state
+    // Store in state (corpus keeps original video_path for reference)
     *state.corpus.lock() = Some(corpus);
     *state.index.lock() = Some(Arc::new(index));
     *state.frame_cache.lock() = Some(Arc::new(frame_cache));
@@ -377,9 +382,15 @@ pub async fn load_project(
     // Rebuild index
     let index = project.index_data.build_index().map_err(|e| e.to_string())?;
 
-    // Create frame cache
+    // Create frame cache — prefer proxy if it exists
+    let proxy = proxy_path_for(&project.video_path);
+    let cache_video_path = if proxy.exists() {
+        proxy.to_string_lossy().into_owned()
+    } else {
+        project.video_path.clone()
+    };
     let frame_cache = FrameCache::new(
-        VideoDecoder::open(&project.video_path).map_err(|e| e.to_string())?,
+        VideoDecoder::open(&cache_video_path).map_err(|e| e.to_string())?,
         100,
     );
 

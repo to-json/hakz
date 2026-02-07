@@ -32,6 +32,7 @@ function loadSavedParams(): EngineParams {
     match_threshold: 0.1,
     min_hold_ms: 100,
     crossfade_ms: 20,
+    min_rms: 0.01,
   };
   try {
     const saved = localStorage.getItem(PARAMS_STORAGE_KEY);

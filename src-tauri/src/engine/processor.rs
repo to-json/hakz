@@ -87,17 +87,25 @@ impl AudioProcessor {
 
                 // Process through matcher
                 if let Some(match_result) = self.matcher.process(input_samples) {
-                    // Update player grain on match change
-                    if match_result.changed {
-                        self.player.set_grain(match_result.grain_id);
-                        self.current_grain_id = Some(match_result.grain_id);
-                    }
+                    if match_result.muted {
+                        // Input below volume gate — silence the output
+                        if self.current_grain_id.is_some() {
+                            self.player.reset();
+                            self.current_grain_id = None;
+                        }
+                    } else {
+                        // Update player grain on match change
+                        if match_result.changed {
+                            self.player.set_grain(match_result.grain_id);
+                            self.current_grain_id = Some(match_result.grain_id);
+                        }
 
-                    // Emit match event (throttled)
-                    let now = Instant::now();
-                    if now.duration_since(self.last_match_event) >= match_event_interval {
-                        self.emit_match_event(match_result.grain_id, match_result.distance);
-                        self.last_match_event = now;
+                        // Emit match event (throttled)
+                        let now = Instant::now();
+                        if now.duration_since(self.last_match_event) >= match_event_interval {
+                            self.emit_match_event(match_result.grain_id, match_result.distance);
+                            self.last_match_event = now;
+                        }
                     }
                 }
 

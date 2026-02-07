@@ -8,6 +8,7 @@ export interface EngineParams {
   match_threshold: number;
   min_hold_ms: number;
   crossfade_ms: number;
+  min_rms: number;
 }
 
 interface SlidersProps {
@@ -128,6 +129,28 @@ export const Sliders: Component<SlidersProps> = (props) => {
           }
         />
         <span class={styles.value}>{props.params.crossfade_ms.toFixed(0)}ms</span>
+      </div>
+
+      <div class={styles.slider}>
+        <label class={styles.label}>Gate</label>
+        <input
+          type="range"
+          class={styles.range}
+          min="0"
+          max="0.2"
+          step="0.001"
+          value={props.params.min_rms}
+          onInput={(e) =>
+            props.onParamsChange({
+              min_rms: parseFloat(e.target.value),
+            })
+          }
+        />
+        <span class={styles.value}>
+          {props.params.min_rms < 0.001
+            ? "Off"
+            : (props.params.min_rms * 100).toFixed(1) + "%"}
+        </span>
       </div>
     </div>
   );

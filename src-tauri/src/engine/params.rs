@@ -11,6 +11,7 @@ pub struct AtomicParams {
     // New grain timing params
     min_hold_ms: AtomicU32,
     crossfade_ms: AtomicU32,
+    min_rms: AtomicU32,
 }
 
 impl AtomicParams {
@@ -23,6 +24,7 @@ impl AtomicParams {
             k_neighbors: AtomicU32::new(5),
             min_hold_ms: AtomicU32::new(f32_to_u32(100.0)),  // 100ms default
             crossfade_ms: AtomicU32::new(f32_to_u32(20.0)),  // 20ms default
+            min_rms: AtomicU32::new(f32_to_u32(0.01)),
         }
     }
 
@@ -83,6 +85,14 @@ impl AtomicParams {
     pub fn set_crossfade_ms(&self, value: f32) {
         self.crossfade_ms.store(f32_to_u32(value), Ordering::Relaxed);
     }
+
+    pub fn min_rms(&self) -> f32 {
+        u32_to_f32(self.min_rms.load(Ordering::Relaxed))
+    }
+
+    pub fn set_min_rms(&self, value: f32) {
+        self.min_rms.store(f32_to_u32(value), Ordering::Relaxed);
+    }
 }
 
 impl Default for AtomicParams {
@@ -111,6 +121,7 @@ pub struct EngineParams {
     pub k_neighbors: usize,
     pub min_hold_ms: f32,
     pub crossfade_ms: f32,
+    pub min_rms: f32,
 }
 
 impl EngineParams {
@@ -123,6 +134,7 @@ impl EngineParams {
             k_neighbors: 5,
             min_hold_ms: 100.0,
             crossfade_ms: 20.0,
+            min_rms: 0.01,
         }
     }
 
@@ -134,6 +146,7 @@ impl EngineParams {
         atomic.set_k_neighbors(self.k_neighbors);
         atomic.set_min_hold_ms(self.min_hold_ms);
         atomic.set_crossfade_ms(self.crossfade_ms);
+        atomic.set_min_rms(self.min_rms);
     }
 
     pub fn from_atomic(atomic: &AtomicParams) -> Self {
@@ -145,6 +158,7 @@ impl EngineParams {
             k_neighbors: atomic.k_neighbors(),
             min_hold_ms: atomic.min_hold_ms(),
             crossfade_ms: atomic.crossfade_ms(),
+            min_rms: atomic.min_rms(),
         }
     }
 }

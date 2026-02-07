@@ -57,6 +57,26 @@ impl RealtimeMatcher {
                 // Extract features
                 let features = self.extract_features();
 
+                // Volume gate: if input is too quiet, produce silence
+                let min_rms = self.params.min_rms();
+                if features.rms < min_rms {
+                    self.last_match = None;
+                    self.last_match_distance = f32::MAX;
+
+                    // Shift buffer (overlap)
+                    let hop_size = fft_size / 4;
+                    self.buffer.copy_within(hop_size..fft_size, 0);
+                    self.buffer_pos = fft_size - hop_size;
+
+                    return Some(MatchResult {
+                        grain_id: u32::MAX,
+                        distance: f32::MAX,
+                        changed: false,
+                        muted: true,
+                        features: features.to_array(),
+                    });
+                }
+
                 // Query index
                 let result = self.match_features(&features);
 
@@ -171,6 +191,7 @@ impl RealtimeMatcher {
                 grain_id: best_id,
                 distance: best_score,
                 changed,
+                muted: false,
                 features: feature_array,
             })
         } else {
@@ -179,6 +200,7 @@ impl RealtimeMatcher {
                 grain_id: self.last_match.unwrap(),
                 distance: self.last_match_distance,
                 changed: false,
+                muted: false,
                 features: feature_array,
             })
         }
@@ -200,5 +222,6 @@ pub struct MatchResult {
     pub grain_id: u32,
     pub distance: f32,
     pub changed: bool,
+    pub muted: bool,
     pub features: [f32; 16],
 }

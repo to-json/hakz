@@ -131,3 +131,76 @@
 .separator {
   color: var(--color-text-muted);
 }
+
+.preparedState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: var(--spacing-xl);
+  padding: var(--spacing-xl);
+  max-width: 400px;
+  margin: 0 auto;
+}
+
+.bpmDisplay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.bpmInput {
+  font-size: 3rem;
+  font-weight: var(--font-weight-bold);
+  font-family: var(--font-family-mono);
+  color: var(--color-accent);
+  line-height: 1;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  text-align: center;
+  width: 7ch;
+  transition: border-color var(--transition-fast);
+  -moz-appearance: textfield;
+}
+
+.bpmInput::-webkit-inner-spin-button,
+.bpmInput::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.bpmInput:hover,
+.bpmInput:focus {
+  border-bottom-color: var(--color-accent);
+  outline: none;
+}
+
+.bpmLabel {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.bpmConfidence {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.analyzeButton {
+  width: 100%;
+  padding: var(--spacing-md) var(--spacing-xl);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-inverse);
+  background-color: var(--color-accent);
+  border-radius: var(--radius-md);
+  transition: all var(--transition-fast);
+}
+
+.analyzeButton:hover {
+  background-color: var(--color-accent-hover);
+}

@@ -38,14 +38,10 @@ export const LibraryTab: Component = () => {
 
   return (
     <div class={styles.container}>
-      <Show when={!corpus.isLoaded() && !corpus.isAnalyzing()}>
+      <Show when={!corpus.isLoaded() && !corpus.isAnalyzing() && !corpus.isPreparing() && !corpus.isPrepared()}>
         <div class={styles.emptyState}>
-          <DropZone onDrop={corpus.analyzeVideo} />
+          <DropZone onDrop={corpus.prepareVideo} />
           <div class={styles.emptyActions}>
-            <button class={styles.settingsLink} onClick={() => setConfigOpen(true)}>
-              Analysis Settings
-            </button>
-            <span class={styles.separator}>•</span>
             <button class={styles.loadLink} onClick={handleLoad}>
               Load Project
             </button>
@@ -53,8 +49,45 @@ export const LibraryTab: Component = () => {
         </div>
       </Show>
 
+      <Show when={corpus.isPreparing()}>
+        <ImportProgress progress={corpus.progress()} phase="prepare" />
+      </Show>
+
+      <Show when={corpus.isPrepared() && !corpus.isAnalyzing() && !corpus.isLoaded()}>
+        <div class={styles.preparedState}>
+          <div class={styles.bpmDisplay}>
+            <input
+              type="number"
+              class={styles.bpmInput}
+              value={corpus.adjustedBpm()?.toFixed(2) ?? ""}
+              step="0.1"
+              min="30"
+              max="300"
+              onInput={(e) => {
+                const val = parseFloat(e.target.value);
+                if (val > 0 && isFinite(val)) corpus.setAdjustedBpm(val);
+              }}
+            />
+            <span class={styles.bpmLabel}>BPM</span>
+            <span class={styles.bpmConfidence}>
+              detected {corpus.detectedBpm()?.toFixed(1)} · {corpus.bpmConfidence() > 0.5 ? "high" : corpus.bpmConfidence() > 0.2 ? "medium" : "low"} confidence
+            </span>
+          </div>
+
+          <AnalysisConfig
+            config={corpus.analysisConfig()}
+            onConfigChange={corpus.setAnalysisConfig}
+            inline={true}
+          />
+
+          <button class={styles.analyzeButton} onClick={() => corpus.analyzeVideo()}>
+            Analyze Grains
+          </button>
+        </div>
+      </Show>
+
       <Show when={corpus.isAnalyzing()}>
-        <ImportProgress progress={corpus.progress()} />
+        <ImportProgress progress={corpus.progress()} phase="analyze" />
       </Show>
 
       <Show when={corpus.isLoaded()}>

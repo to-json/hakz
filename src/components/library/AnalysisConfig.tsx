@@ -12,7 +12,8 @@ export interface AnalysisConfigData {
 interface AnalysisConfigProps {
   config: AnalysisConfigData;
   onConfigChange: (config: AnalysisConfigData) => void;
-  onClose: () => void;
+  onClose?: () => void;
+  inline?: boolean;
 }
 
 const presets = {
@@ -58,8 +59,141 @@ export const AnalysisConfig: Component<AnalysisConfigProps> = (props) => {
 
   const handleApply = () => {
     props.onConfigChange(config());
-    props.onClose();
+    props.onClose?.();
   };
+
+  // Auto-apply changes when inline (no Apply button needed)
+  const handleInlineChange = (updater: (c: AnalysisConfigData) => AnalysisConfigData) => {
+    const updated = updater(config());
+    setConfig(updated);
+    props.onConfigChange(updated);
+  };
+
+  const onChangeField = props.inline ? handleInlineChange : setConfig;
+
+  const configContent = (
+    <>
+      <div class={styles.section}>
+        <label class={styles.label}>Presets</label>
+        <div class={styles.presets}>
+          <button
+            class={styles.presetButton}
+            onClick={() => applyPreset("rhythmic")}
+          >
+            Rhythmic
+          </button>
+          <button
+            class={styles.presetButton}
+            onClick={() => applyPreset("textural")}
+          >
+            Textural
+          </button>
+          <button
+            class={styles.presetButton}
+            onClick={() => applyPreset("speech")}
+          >
+            Speech
+          </button>
+        </div>
+      </div>
+
+      <div class={styles.section}>
+        <label class={styles.label}>FFT Size</label>
+        <select
+          class={styles.select}
+          value={config().fft_size}
+          onChange={(e) =>
+            onChangeField((c) => ({ ...c, fft_size: parseInt(e.target.value) }))
+          }
+        >
+          <option value="512">512</option>
+          <option value="1024">1024</option>
+          <option value="2048">2048</option>
+          <option value="4096">4096</option>
+        </select>
+      </div>
+
+      <div class={styles.section}>
+        <label class={styles.label}>Hop Size</label>
+        <select
+          class={styles.select}
+          value={config().hop_size}
+          onChange={(e) =>
+            onChangeField((c) => ({ ...c, hop_size: parseInt(e.target.value) }))
+          }
+        >
+          <option value="128">128</option>
+          <option value="256">256</option>
+          <option value="512">512</option>
+          <option value="1024">1024</option>
+        </select>
+      </div>
+
+      <div class={styles.section}>
+        <label class={styles.label}>
+          Onset Threshold: {config().onset_threshold.toFixed(2)}
+        </label>
+        <input
+          type="range"
+          class={styles.slider}
+          min="0.05"
+          max="0.5"
+          step="0.01"
+          value={config().onset_threshold}
+          onInput={(e) =>
+            onChangeField((c) => ({
+              ...c,
+              onset_threshold: parseFloat(e.target.value),
+            }))
+          }
+        />
+      </div>
+
+      <div class={styles.section}>
+        <label class={styles.label}>
+          Min Grain Duration: {config().min_grain_ms}ms
+        </label>
+        <input
+          type="range"
+          class={styles.slider}
+          min="10"
+          max="500"
+          step="10"
+          value={config().min_grain_ms}
+          onInput={(e) =>
+            onChangeField((c) => ({
+              ...c,
+              min_grain_ms: parseInt(e.target.value),
+            }))
+          }
+        />
+      </div>
+
+      <div class={styles.section}>
+        <label class={styles.label}>
+          Max Grain Duration: {config().max_grain_ms}ms
+        </label>
+        <input
+          type="range"
+          class={styles.slider}
+          min="100"
+          max="5000"
+          step="100"
+          value={config().max_grain_ms}
+          onInput={(e) =>
+            onChangeField((c) => ({
+              ...c,
+              max_grain_ms: parseInt(e.target.value),
+            }))
+          }
+        />
+      </div>
+    </>
+  );
+
+  if (props.inline) {
+    return <div class={styles.inlinePanel}>{configContent}</div>;
+  }
 
   return (
     <div class={styles.overlay} onClick={props.onClose}>
@@ -72,121 +206,7 @@ export const AnalysisConfig: Component<AnalysisConfigProps> = (props) => {
         </div>
 
         <div class={styles.content}>
-          <div class={styles.section}>
-            <label class={styles.label}>Presets</label>
-            <div class={styles.presets}>
-              <button
-                class={styles.presetButton}
-                onClick={() => applyPreset("rhythmic")}
-              >
-                Rhythmic
-              </button>
-              <button
-                class={styles.presetButton}
-                onClick={() => applyPreset("textural")}
-              >
-                Textural
-              </button>
-              <button
-                class={styles.presetButton}
-                onClick={() => applyPreset("speech")}
-              >
-                Speech
-              </button>
-            </div>
-          </div>
-
-          <div class={styles.section}>
-            <label class={styles.label}>FFT Size</label>
-            <select
-              class={styles.select}
-              value={config().fft_size}
-              onChange={(e) =>
-                setConfig((c) => ({ ...c, fft_size: parseInt(e.target.value) }))
-              }
-            >
-              <option value="512">512</option>
-              <option value="1024">1024</option>
-              <option value="2048">2048</option>
-              <option value="4096">4096</option>
-            </select>
-          </div>
-
-          <div class={styles.section}>
-            <label class={styles.label}>Hop Size</label>
-            <select
-              class={styles.select}
-              value={config().hop_size}
-              onChange={(e) =>
-                setConfig((c) => ({ ...c, hop_size: parseInt(e.target.value) }))
-              }
-            >
-              <option value="128">128</option>
-              <option value="256">256</option>
-              <option value="512">512</option>
-              <option value="1024">1024</option>
-            </select>
-          </div>
-
-          <div class={styles.section}>
-            <label class={styles.label}>
-              Onset Threshold: {config().onset_threshold.toFixed(2)}
-            </label>
-            <input
-              type="range"
-              class={styles.slider}
-              min="0.05"
-              max="0.5"
-              step="0.01"
-              value={config().onset_threshold}
-              onInput={(e) =>
-                setConfig((c) => ({
-                  ...c,
-                  onset_threshold: parseFloat(e.target.value),
-                }))
-              }
-            />
-          </div>
-
-          <div class={styles.section}>
-            <label class={styles.label}>
-              Min Grain Duration: {config().min_grain_ms}ms
-            </label>
-            <input
-              type="range"
-              class={styles.slider}
-              min="10"
-              max="500"
-              step="10"
-              value={config().min_grain_ms}
-              onInput={(e) =>
-                setConfig((c) => ({
-                  ...c,
-                  min_grain_ms: parseInt(e.target.value),
-                }))
-              }
-            />
-          </div>
-
-          <div class={styles.section}>
-            <label class={styles.label}>
-              Max Grain Duration: {config().max_grain_ms}ms
-            </label>
-            <input
-              type="range"
-              class={styles.slider}
-              min="100"
-              max="5000"
-              step="100"
-              value={config().max_grain_ms}
-              onInput={(e) =>
-                setConfig((c) => ({
-                  ...c,
-                  max_grain_ms: parseInt(e.target.value),
-                }))
-              }
-            />
-          </div>
+          {configContent}
         </div>
 
         <div class={styles.footer}>

@@ -63,11 +63,19 @@ impl CorpusStats {
         Self { mean, std, min, max }
     }
 
-    /// Normalize a feature vector
+    /// Dimensions to zero out in distance calculations.
+    /// RMS (index 14) is excluded — loudness should not influence timbral matching.
+    const MASKED_DIMS: [usize; 1] = [14];
+
+    /// Normalize a feature vector for KD-tree indexing/querying.
+    /// Masked dimensions are set to 0 so they contribute no distance.
     pub fn normalize(&self, features: &[f32; 16]) -> [f32; 16] {
         let mut normalized = [0.0f32; 16];
         for i in 0..16 {
             normalized[i] = (features[i] - self.mean[i]) / self.std[i];
+        }
+        for &dim in &Self::MASKED_DIMS {
+            normalized[dim] = 0.0;
         }
         normalized
     }

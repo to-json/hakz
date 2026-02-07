@@ -1387,6 +1387,7 @@ dependencies = [
  "ndarray",
  "notify",
  "parking_lot",
+ "png",
  "realfft",
  "rtrb",
  "rustfft",

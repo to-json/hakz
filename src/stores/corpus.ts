@@ -21,13 +21,27 @@ interface AnalysisResult {
   projection: [number, number][];
 }
 
+interface PrepareResult {
+  bpm: number;
+  bpm_confidence: number;
+  duration_ms: number;
+  video_width: number;
+  video_height: number;
+}
+
 const [grains, setGrains] = createSignal<GrainInfo[]>([]);
 const [projection, setProjection] = createSignal<[number, number][]>([]);
 const [duration, setDuration] = createSignal(0);
 const [isLoaded, setIsLoaded] = createSignal(false);
 const [isAnalyzing, setIsAnalyzing] = createSignal(false);
+const [isPreparing, setIsPreparing] = createSignal(false);
+const [isPrepared, setIsPrepared] = createSignal(false);
 const [progress, setProgress] = createSignal(0);
 const [selectedGrainId, setSelectedGrainId] = createSignal<number | null>(null);
+const [detectedBpm, setDetectedBpm] = createSignal<number | null>(null);
+const [adjustedBpm, setAdjustedBpmRaw] = createSignal<number | null>(null);
+const [bpmConfidence, setBpmConfidence] = createSignal(0);
+const [videoPath, setVideoPath] = createSignal<string | null>(null);
 const [analysisConfig, setAnalysisConfig] = createSignal<AnalysisConfigData>({
   fft_size: 2048,
   hop_size: 256,
@@ -36,18 +50,51 @@ const [analysisConfig, setAnalysisConfig] = createSignal<AnalysisConfigData>({
   max_grain_ms: 1000,
 });
 
+/// 16th note duration in ms at given BPM
+function sixteenthNoteMs(bpm: number): number {
+  return Math.round(15000 / bpm);
+}
+
+function setAdjustedBpm(bpm: number) {
+  setAdjustedBpmRaw(bpm);
+  setAnalysisConfig((c) => ({ ...c, min_grain_ms: sixteenthNoteMs(bpm) }));
+}
+
 // Listen for progress updates
 listen<number>("analysis-progress", (event) => {
   setProgress(event.payload);
 });
 
-async function analyzeVideo(videoPath: string) {
+async function prepareVideo(path: string) {
+  setIsPreparing(true);
+  setProgress(0);
+  setVideoPath(path);
+
+  try {
+    const result = await invoke<PrepareResult>("prepare_video", {
+      videoPath: path,
+    });
+
+    setDetectedBpm(result.bpm);
+    setAdjustedBpm(result.bpm);
+    setBpmConfidence(result.bpm_confidence);
+    setDuration(result.duration_ms);
+    setIsPrepared(true);
+  } catch (error) {
+    console.error("Preparation failed:", error);
+  } finally {
+    setIsPreparing(false);
+    setProgress(0);
+  }
+}
+
+async function analyzeVideo() {
   setIsAnalyzing(true);
   setProgress(0);
 
   try {
     const result = await invoke<AnalysisResult>("analyze_video", {
-      videoPath,
+      videoPath: videoPath(),
       config: analysisConfig(),
     });
 
@@ -55,6 +102,7 @@ async function analyzeVideo(videoPath: string) {
     setProjection(result.projection);
     setDuration(result.duration_ms);
     setIsLoaded(true);
+    setIsPrepared(false);
     setSelectedGrainId(null);
   } catch (error) {
     console.error("Analysis failed:", error);
@@ -79,6 +127,7 @@ async function loadProject(path: string) {
     setProjection(result.projection);
     setDuration(result.duration_ms);
     setIsLoaded(true);
+    setIsPrepared(false);
     setSelectedGrainId(null);
   } catch (error) {
     console.error("Load failed:", error);
@@ -101,10 +150,17 @@ export function useCorpusStore() {
     duration,
     isLoaded,
     isAnalyzing,
+    isPreparing,
+    isPrepared,
     progress,
     selectedGrainId,
+    detectedBpm,
+    adjustedBpm,
+    setAdjustedBpm,
+    bpmConfidence,
     analysisConfig,
     setAnalysisConfig,
+    prepareVideo,
     analyzeVideo,
     saveProject,
     loadProject,

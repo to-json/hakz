@@ -128,3 +128,10 @@
 .applyButton:hover {
   background-color: var(--color-accent-hover);
 }
+
+.inlinePanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg);
+  width: 100%;
+}

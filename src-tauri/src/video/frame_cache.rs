@@ -48,6 +48,13 @@ impl FrameCache {
         Ok(frame)
     }
 
+    /// Decode frame at exact timestamp, bypassing the grain-id LRU cache.
+    /// Used for live playback where we seek within a grain's duration.
+    pub fn decode_frame_at(&self, timestamp_ms: f64) -> Result<RgbFrame, DecoderError> {
+        let decoder = self.decoder.lock();
+        decoder.get_frame_at(timestamp_ms)
+    }
+
     /// Pre-fetch frames for upcoming grains
     pub fn prefetch(&self, grain_ids: &[(u32, f64)]) {
         for &(grain_id, timestamp_ms) in grain_ids {

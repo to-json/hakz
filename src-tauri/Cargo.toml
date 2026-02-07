@@ -34,6 +34,7 @@ kiddo = "4"
 
 # Video
 ffmpeg-next = "8"
+png = "0.17"
 
 # Serialization
 bincode = "1"

@@ -65,18 +65,20 @@ pub fn generate_grain_thumbnails(
         .collect()
 }
 
-/// Encode frame to base64 data URL
+/// Encode frame to base64 PNG data URL
 pub fn frame_to_data_url(frame: &RgbFrame) -> String {
-    // Simple PPM format (uncompressed, but easy to encode)
-    let mut ppm = format!("P6\n{} {}\n255\n", frame.width, frame.height).into_bytes();
-    ppm.extend_from_slice(&frame.data);
-
-    format!("data:image/x-portable-pixmap;base64,{}", STANDARD.encode(&ppm))
+    let mut png_buf = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut png_buf, frame.width, frame.height);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().expect("PNG header");
+        writer.write_image_data(&frame.data).expect("PNG data");
+    }
+    format!("data:image/png;base64,{}", STANDARD.encode(&png_buf))
 }
 
-/// Encode frame to PNG data URL using simple encoding
+/// Encode frame to PNG data URL (alias for frame_to_data_url)
 pub fn frame_to_png_data_url(frame: &RgbFrame) -> String {
-    // For now, use PPM which is simpler
-    // In production, would use a proper PNG encoder
     frame_to_data_url(frame)
 }

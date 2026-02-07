@@ -15,6 +15,7 @@ use crate::corpus::{
     Corpus, CorpusGrain, CorpusIndex, IndexData, ProjectFile, ProjectionCoords,
 };
 use crate::dsp::{
+    bpm::estimate_bpm,
     features::{rms, spectral_centroid, zero_crossing_rate},
     fft::FftProcessor,
     mfcc::MfccExtractor,
@@ -28,6 +29,18 @@ use crate::video::{
     decoder::VideoDecoder, frame_cache::FrameCache, thumbnail::frame_to_data_url,
     transcode::{proxy_path_for, transcode_to_proxy},
 };
+
+/// Audio and metadata extracted during the prepare phase, stored between phases
+pub struct PreparedVideo {
+    pub proxy_path: String,
+    pub audio_samples: Vec<f32>,
+    pub sample_rate: u32,
+    pub video_width: u32,
+    pub video_height: u32,
+    pub duration_ms: f64,
+    pub bpm: f32,
+    pub bpm_confidence: f32,
+}
 
 /// Global application state
 pub struct AppState {
@@ -44,6 +57,8 @@ pub struct AppState {
     pub processor_running: Arc<AtomicBool>,
     // File reader for audio file input mode
     pub file_reader_handle: Mutex<Option<FileReaderThread>>,
+    // Stored between prepare and analyze phases
+    pub prepared_video: Mutex<Option<PreparedVideo>>,
 }
 
 impl AppState {
@@ -60,6 +75,7 @@ impl AppState {
             processor_handle: Mutex::new(None),
             processor_running: Arc::new(AtomicBool::new(false)),
             file_reader_handle: Mutex::new(None),
+            prepared_video: Mutex::new(None),
         }
     }
 }
@@ -161,38 +177,43 @@ pub fn stop_audio(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 
-// Video analysis commands
+#[derive(Debug, Serialize)]
+pub struct PrepareResult {
+    pub bpm: f32,
+    pub bpm_confidence: f32,
+    pub duration_ms: f64,
+    pub video_width: u32,
+    pub video_height: u32,
+}
+
+// Video preparation command — phase 1: transcode + extract audio + BPM detection
 #[tauri::command]
-pub async fn analyze_video(
+pub async fn prepare_video(
     app: AppHandle,
     state: State<'_, AppState>,
     video_path: String,
-    config: Option<AnalysisConfig>,
-) -> Result<AnalysisResult, String> {
-    let config = config.unwrap_or_default();
-
-    info!("Analyzing video: {}", video_path);
+) -> Result<PrepareResult, String> {
+    info!("Preparing video: {}", video_path);
     state.analysis_progress.store(0, Ordering::SeqCst);
+    let _ = app.emit("analysis-progress", 0);
 
     // Transcode to keyframeless MJPEG proxy
     let proxy_path = transcode_to_proxy(&video_path).map_err(|e| e.to_string())?;
     info!("Using proxy: {}", proxy_path);
 
-    state.analysis_progress.store(10, Ordering::SeqCst);
-    let _ = app.emit("analysis-progress", 10);
+    state.analysis_progress.store(50, Ordering::SeqCst);
+    let _ = app.emit("analysis-progress", 50);
 
-    // Open proxy for all downstream operations
+    // Open proxy to get metadata and extract audio
     let decoder = VideoDecoder::open(&proxy_path).map_err(|e| e.to_string())?;
     let video_width = decoder.width();
     let video_height = decoder.height();
     let duration_ms = decoder.duration_ms();
 
-    // Extract audio from proxy and resample to standard analysis rate.
-    // 22050 Hz is plenty for matching features (MFCCs, centroid) and keeps
-    // both corpus analysis and real-time matching on the same frequency scale.
     const ANALYSIS_RATE: u32 = 22050;
     let (raw_audio, native_rate) = decoder.extract_audio().map_err(|e| e.to_string())?;
-    let audio_samples = crate::audio::file_reader::resample_linear(&raw_audio, native_rate, ANALYSIS_RATE);
+    let audio_samples =
+        crate::audio::file_reader::resample_linear(&raw_audio, native_rate, ANALYSIS_RATE);
     let sample_rate = ANALYSIS_RATE;
     info!(
         "Extracted {} samples at {} Hz (resampled from {} Hz)",
@@ -201,8 +222,103 @@ pub async fn analyze_video(
         native_rate
     );
 
-    state.analysis_progress.store(30, Ordering::SeqCst);
-    let _ = app.emit("analysis-progress", 30);
+    state.analysis_progress.store(80, Ordering::SeqCst);
+    let _ = app.emit("analysis-progress", 80);
+
+    // BPM detection
+    let bpm_result = estimate_bpm(&audio_samples, sample_rate, 1024, 256);
+    info!(
+        "Detected BPM: {:.1} (confidence: {:.2})",
+        bpm_result.bpm, bpm_result.confidence
+    );
+
+    state.analysis_progress.store(100, Ordering::SeqCst);
+    let _ = app.emit("analysis-progress", 100);
+
+    let result = PrepareResult {
+        bpm: bpm_result.bpm,
+        bpm_confidence: bpm_result.confidence,
+        duration_ms,
+        video_width,
+        video_height,
+    };
+
+    // Store for phase 2
+    *state.prepared_video.lock() = Some(PreparedVideo {
+        proxy_path,
+        audio_samples,
+        sample_rate,
+        video_width,
+        video_height,
+        duration_ms,
+        bpm: bpm_result.bpm,
+        bpm_confidence: bpm_result.confidence,
+    });
+
+    Ok(result)
+}
+
+// Video analysis command — phase 2: segment + features + index
+// Uses stored PreparedVideo when available (normal two-phase flow),
+// falls back to full pipeline for load_project compatibility or direct calls.
+#[tauri::command]
+pub async fn analyze_video(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    video_path: Option<String>,
+    config: Option<AnalysisConfig>,
+) -> Result<AnalysisResult, String> {
+    let config = config.unwrap_or_default();
+    state.analysis_progress.store(0, Ordering::SeqCst);
+
+    // Try to use stored prepared data from phase 1
+    let prepared = state.prepared_video.lock().take();
+
+    let (proxy_path, audio_samples, sample_rate, video_width, video_height, duration_ms, source_path) =
+        if let Some(pv) = prepared {
+            info!("Using prepared video data ({} audio samples)", pv.audio_samples.len());
+            let source = video_path.unwrap_or_default();
+            (
+                pv.proxy_path,
+                pv.audio_samples,
+                pv.sample_rate,
+                pv.video_width,
+                pv.video_height,
+                pv.duration_ms,
+                source,
+            )
+        } else {
+            // Fallback: full pipeline (e.g. direct call without prepare phase)
+            let vp = video_path.ok_or("No video path provided and no prepared video available")?;
+            info!("Analyzing video (full pipeline): {}", vp);
+
+            let proxy = transcode_to_proxy(&vp).map_err(|e| e.to_string())?;
+            info!("Using proxy: {}", proxy);
+
+            state.analysis_progress.store(10, Ordering::SeqCst);
+            let _ = app.emit("analysis-progress", 10);
+
+            let decoder = VideoDecoder::open(&proxy).map_err(|e| e.to_string())?;
+            let vw = decoder.width();
+            let vh = decoder.height();
+            let dur = decoder.duration_ms();
+
+            const ANALYSIS_RATE: u32 = 22050;
+            let (raw_audio, native_rate) = decoder.extract_audio().map_err(|e| e.to_string())?;
+            let samples =
+                crate::audio::file_reader::resample_linear(&raw_audio, native_rate, ANALYSIS_RATE);
+            info!(
+                "Extracted {} samples at {} Hz (resampled from {} Hz)",
+                samples.len(),
+                ANALYSIS_RATE,
+                native_rate
+            );
+
+            state.analysis_progress.store(30, Ordering::SeqCst);
+            let _ = app.emit("analysis-progress", 30);
+
+            (proxy, samples, ANALYSIS_RATE, vw, vh, dur, vp)
+        };
 
     // Segment audio into grains
     let raw_grains = segment_audio(
@@ -224,7 +340,10 @@ pub async fn analyze_video(
     let mut fft = FftProcessor::new(config.fft_size);
     let mfcc_extractor = MfccExtractor::new(sample_rate, config.fft_size, 26, 13);
 
-    let mut corpus = Corpus::new(video_path.clone(), sample_rate);
+    // Open proxy for thumbnail generation
+    let decoder = VideoDecoder::open(&proxy_path).map_err(|e| e.to_string())?;
+
+    let mut corpus = Corpus::new(source_path.clone(), sample_rate);
     corpus.video_width = video_width;
     corpus.video_height = video_height;
     corpus.video_duration_ms = duration_ms;

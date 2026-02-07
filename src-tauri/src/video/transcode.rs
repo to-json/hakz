@@ -34,7 +34,7 @@ pub fn transcode_to_proxy(video_path: &str) -> Result<String, TranscodeError> {
             "-i",
             video_path,
             "-vf",
-            "scale=640:-2",
+            "scale=640:480",
             "-c:v",
             "mjpeg",
             "-q:v",

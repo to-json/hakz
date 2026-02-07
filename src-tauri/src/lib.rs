@@ -25,6 +25,7 @@ pub fn run() {
             set_audio_device,
             start_audio,
             stop_audio,
+            prepare_video,
             analyze_video,
             get_analysis_progress,
             save_project,
@@ -33,6 +34,7 @@ pub fn run() {
             stop_engine,
             set_engine_params,
             get_frame,
+            get_video_frame,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

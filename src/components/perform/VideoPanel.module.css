@@ -5,12 +5,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: #000;
+  background-color: var(--color-bg-sunken);
 }
 
 .placeholder {
   color: var(--color-text-muted);
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-sm);
 }
 
 .frame {
@@ -35,9 +35,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  color: var(--color-text-primary);
+  width: 28px;
+  height: 28px;
+  color: var(--color-text-secondary);
   background-color: rgba(0, 0, 0, 0.6);
   border-radius: var(--radius-md);
   transition: all var(--transition-fast);
@@ -45,4 +45,5 @@
 
 .popOutButton:hover {
   background-color: rgba(0, 0, 0, 0.8);
+  color: var(--color-text-primary);
 }

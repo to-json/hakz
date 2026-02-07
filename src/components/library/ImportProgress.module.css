@@ -10,13 +10,13 @@
   flex-direction: column;
   align-items: center;
   gap: var(--spacing-md);
-  min-width: 300px;
+  min-width: 240px;
 }
 
 .spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid var(--color-bg-tertiary);
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--color-bg-tertiary);
   border-top-color: var(--color-accent);
   border-radius: 50%;
   animation: spin 1s linear infinite;
@@ -29,27 +29,27 @@
 }
 
 .stage {
-  font-size: var(--font-size-md);
-  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
 }
 
 .progressBar {
   width: 100%;
-  height: 4px;
+  height: 3px;
   background-color: var(--color-bg-tertiary);
-  border-radius: var(--radius-sm);
+  border-radius: 1px;
   overflow: hidden;
 }
 
 .progressFill {
   height: 100%;
   background-color: var(--color-accent);
-  border-radius: var(--radius-sm);
+  border-radius: 1px;
   transition: width var(--transition-normal);
 }
 
 .percent {
   font-family: var(--font-family-mono);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
   color: var(--color-text-muted);
 }

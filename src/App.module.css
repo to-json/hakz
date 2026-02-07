@@ -8,35 +8,40 @@
 .header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  height: 40px;
+  height: 36px;
   padding: 0 var(--spacing-md);
   background-color: var(--color-bg-secondary);
   border-bottom: 1px solid var(--color-border);
   flex-shrink: 0;
+  gap: var(--spacing-lg);
+  -webkit-app-region: drag;
 }
 
 .logo {
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
   color: var(--color-accent);
-  letter-spacing: 1px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  font-family: var(--font-family-mono);
+  -webkit-app-region: no-drag;
 }
 
 .settingsButton {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   border-radius: var(--radius-md);
-  color: var(--color-text-secondary);
-  transition: all var(--transition-fast);
+  color: var(--color-text-muted);
+  transition: color var(--transition-fast);
+  margin-left: auto;
+  -webkit-app-region: no-drag;
 }
 
 .settingsButton:hover {
-  background-color: var(--color-bg-hover);
-  color: var(--color-text-primary);
+  color: var(--color-text-secondary);
 }
 
 .main {

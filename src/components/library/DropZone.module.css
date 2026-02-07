@@ -12,14 +12,14 @@
   align-items: center;
   gap: var(--spacing-md);
   padding: var(--spacing-xxl) calc(var(--spacing-xxl) * 2);
-  border: 2px dashed var(--color-border);
+  border: 1px dashed var(--color-border);
   border-radius: var(--radius-lg);
   transition: all var(--transition-normal);
 }
 
 .container.dragging .content {
   border-color: var(--color-accent);
-  background-color: rgba(255, 149, 0, 0.05);
+  background-color: var(--color-accent-dim);
 }
 
 .icon {
@@ -38,13 +38,12 @@
 }
 
 .subtitle {
-  font-size: var(--font-size-md);
-  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
 }
 
 .browseButton {
   color: var(--color-accent);
-  text-decoration: underline;
   transition: color var(--transition-fast);
 }
 
@@ -53,6 +52,6 @@
 }
 
 .hint {
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
   color: var(--color-text-muted);
 }

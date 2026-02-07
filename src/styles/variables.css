@@ -1,39 +1,41 @@
 :root {
-  /* Colors - Dark theme (Ableton-ish) */
-  --color-bg-primary: #1e1e1e;
-  --color-bg-secondary: #2a2a2a;
-  --color-bg-tertiary: #333333;
-  --color-bg-elevated: #3a3a3a;
-  --color-bg-hover: #444444;
-  --color-bg-active: #505050;
+  /* Colors - Dark theme inspired by hardware synths & Ableton */
+  --color-bg-primary: #181818;
+  --color-bg-secondary: #222222;
+  --color-bg-tertiary: #2c2c2c;
+  --color-bg-elevated: #343434;
+  --color-bg-hover: #3a3a3a;
+  --color-bg-active: #484848;
+  --color-bg-sunken: #141414;
 
-  --color-border: #4a4a4a;
-  --color-border-subtle: #3a3a3a;
+  --color-border: #3a3a3a;
+  --color-border-subtle: #2a2a2a;
   --color-border-focus: #ff9500;
 
-  --color-text-primary: #e0e0e0;
-  --color-text-secondary: #a0a0a0;
-  --color-text-muted: #707070;
-  --color-text-inverse: #1e1e1e;
+  --color-text-primary: #d8d8d8;
+  --color-text-secondary: #888888;
+  --color-text-muted: #555555;
+  --color-text-inverse: #141414;
 
   --color-accent: #ff9500;
   --color-accent-hover: #ffaa33;
   --color-accent-active: #e68600;
+  --color-accent-dim: rgba(255, 149, 0, 0.15);
 
   --color-success: #4caf50;
   --color-warning: #ff9800;
   --color-error: #f44336;
-  --color-info: #2196f3;
+  --color-info: #5b9bd5;
 
   /* Visualization colors */
   --color-waveform: #ff9500;
   --color-spectrum: #4caf50;
   --color-grain-active: #ff9500;
-  --color-grain-inactive: #505050;
+  --color-grain-inactive: #3a3a3a;
   --color-scatter-point: #ff9500;
   --color-scatter-hover: #ffcc80;
 
-  /* Spacing */
+  /* Spacing — 4px base */
   --spacing-xs: 4px;
   --spacing-sm: 8px;
   --spacing-md: 12px;
@@ -43,8 +45,8 @@
 
   /* Border radius */
   --radius-sm: 2px;
-  --radius-md: 4px;
-  --radius-lg: 8px;
+  --radius-md: 3px;
+  --radius-lg: 6px;
   --radius-round: 50%;
 
   /* Typography */
@@ -54,9 +56,9 @@
   --font-size-xs: 10px;
   --font-size-sm: 11px;
   --font-size-md: 12px;
-  --font-size-lg: 14px;
-  --font-size-xl: 16px;
-  --font-size-xxl: 20px;
+  --font-size-lg: 13px;
+  --font-size-xl: 15px;
+  --font-size-xxl: 18px;
 
   --font-weight-normal: 400;
   --font-weight-medium: 500;
@@ -67,15 +69,15 @@
   --line-height-relaxed: 1.6;
 
   /* Shadows */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 4px 8px rgba(0, 0, 0, 0.5);
-  --shadow-inset: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.6);
+  --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.4);
 
   /* Transitions */
-  --transition-fast: 100ms ease;
-  --transition-normal: 200ms ease;
-  --transition-slow: 300ms ease;
+  --transition-fast: 80ms ease;
+  --transition-normal: 150ms ease;
+  --transition-slow: 250ms ease;
 
   /* Z-index layers */
   --z-base: 0;

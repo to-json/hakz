@@ -14,8 +14,9 @@
   position: absolute;
   top: var(--spacing-xs);
   left: var(--spacing-sm);
+  font-family: var(--font-family-mono);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 1px;
 }

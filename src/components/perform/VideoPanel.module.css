@@ -9,8 +9,11 @@
 }
 
 .placeholder {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
   color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
+  text-transform: uppercase;
+  letter-spacing: 1px;
 }
 
 .frame {
@@ -38,12 +41,14 @@
   width: 28px;
   height: 28px;
   color: var(--color-text-secondary);
-  background-color: rgba(0, 0, 0, 0.6);
+  background-color: rgba(0, 0, 0, 0.7);
   border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
   transition: all var(--transition-fast);
 }
 
 .popOutButton:hover {
-  background-color: rgba(0, 0, 0, 0.8);
+  background-color: rgba(0, 0, 0, 0.9);
+  border-color: var(--color-text-muted);
   color: var(--color-text-primary);
 }

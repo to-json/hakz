@@ -3,6 +3,7 @@
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+  background-color: var(--color-bg-primary);
 }
 
 .placeholder {
@@ -12,6 +13,9 @@
   height: 100%;
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
+  font-family: var(--font-family-mono);
+  text-transform: uppercase;
+  letter-spacing: 1px;
 }
 
 .main {
@@ -25,6 +29,7 @@
   flex: 1;
   min-height: 200px;
   background-color: var(--color-bg-sunken);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .visualsSection {
@@ -34,21 +39,21 @@
 }
 
 .waveformRow {
-  height: 72px;
-  border-top: 1px solid var(--color-border-subtle);
+  height: 64px;
+  border-top: 1px solid var(--color-border);
 }
 
 .indicatorRow {
-  height: 100px;
-  border-top: 1px solid var(--color-border-subtle);
+  height: 90px;
+  border-top: 1px solid var(--color-border);
 }
 
 .minimalRow {
-  height: 32px;
+  height: 28px;
   display: flex;
   align-items: center;
-  padding: 0 var(--spacing-lg);
-  border-top: 1px solid var(--color-border-subtle);
+  padding: 0 var(--spacing-md);
+  border-top: 1px solid var(--color-border);
   background-color: var(--color-bg-secondary);
 }
 
@@ -56,28 +61,27 @@
   display: flex;
   align-items: center;
   gap: var(--spacing-sm);
-  width: 180px;
+  width: 160px;
 }
 
 .meterLabel {
+  font-family: var(--font-family-mono);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 1px;
 }
 
 .meterBar {
   flex: 1;
-  height: 3px;
+  height: 2px;
   background-color: var(--color-bg-tertiary);
-  border-radius: 1px;
   overflow: hidden;
 }
 
 .meterFill {
   height: 100%;
   background-color: var(--color-accent);
-  border-radius: 1px;
   transition: width var(--transition-fast);
 }
 
@@ -89,11 +93,11 @@
   text-align: right;
 }
 
-/* Bottom control bar */
+/* Bottom control strip — the command center */
 .controls {
   display: flex;
   align-items: center;
-  height: 48px;
+  height: 52px;
   padding: 0 var(--spacing-md);
   background-color: var(--color-bg-secondary);
   border-top: 1px solid var(--color-border);
@@ -122,39 +126,44 @@
 }
 
 .viewButton {
-  padding: 3px var(--spacing-sm);
+  padding: 2px var(--spacing-sm);
+  font-family: var(--font-family-mono);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  transition: color var(--transition-fast);
+  transition: all var(--transition-fast);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
 }
 
 .viewButton:hover {
   color: var(--color-text-secondary);
-  border-color: var(--color-border);
+  border-color: var(--color-text-muted);
 }
 
 .grainInfo {
   display: flex;
   align-items: baseline;
-  gap: var(--spacing-xs);
+  gap: 6px;
 }
 
 .grainLabel {
+  font-family: var(--font-family-mono);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 1px;
 }
 
 .grainId {
   font-family: var(--font-family-mono);
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
+  font-size: 16px;
+  font-weight: 700;
   color: var(--color-accent);
-  min-width: 3ch;
+  min-width: 4ch;
   text-align: right;
+  text-shadow: 0 0 8px var(--color-accent-glow);
 }
 
 .audioFileLoaded {

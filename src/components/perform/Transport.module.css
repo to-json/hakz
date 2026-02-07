@@ -1,8 +1,9 @@
 .button {
   display: flex;
   align-items: center;
-  gap: var(--spacing-xs);
+  gap: 6px;
   padding: var(--spacing-xs) var(--spacing-md);
+  font-family: var(--font-family-mono);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   color: var(--color-text-secondary);
@@ -10,6 +11,8 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   transition: all var(--transition-fast);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
 }
 
 .button:hover {
@@ -21,12 +24,13 @@
   color: var(--color-accent);
   border-color: var(--color-accent);
   background-color: var(--color-accent-dim);
+  box-shadow: var(--shadow-glow), inset 0 0 12px var(--color-accent-dim);
 }
 
 .button.running:hover {
-  background-color: rgba(255, 149, 0, 0.2);
+  background-color: rgba(232, 130, 14, 0.15);
 }
 
 .label {
-  min-width: 28px;
+  min-width: 32px;
 }

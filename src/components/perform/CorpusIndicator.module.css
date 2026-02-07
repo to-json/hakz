@@ -20,10 +20,11 @@
 }
 
 .label {
+  font-family: var(--font-family-mono);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 1px;
 }
 
 .confidence {
@@ -33,21 +34,20 @@
 }
 
 .confidenceLabel {
+  font-family: var(--font-family-mono);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
 }
 
 .confidenceBar {
-  width: 48px;
-  height: 3px;
+  width: 40px;
+  height: 2px;
   background-color: var(--color-bg-tertiary);
-  border-radius: 1px;
   overflow: hidden;
 }
 
 .confidenceFill {
   height: 100%;
   background-color: var(--color-accent);
-  border-radius: 1px;
   transition: width var(--transition-fast);
 }

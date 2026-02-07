@@ -1,39 +1,43 @@
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=DM+Sans:wght@400;500;600&display=swap');
+
 :root {
-  /* Colors - Dark theme inspired by hardware synths & Ableton */
-  --color-bg-primary: #181818;
-  --color-bg-secondary: #222222;
-  --color-bg-tertiary: #2c2c2c;
-  --color-bg-elevated: #343434;
-  --color-bg-hover: #3a3a3a;
-  --color-bg-active: #484848;
-  --color-bg-sunken: #141414;
+  /* Colors — near-black instrument panel */
+  --color-bg-primary: #0d0d0d;
+  --color-bg-secondary: #151515;
+  --color-bg-tertiary: #1c1c1c;
+  --color-bg-elevated: #242424;
+  --color-bg-hover: #2a2a2a;
+  --color-bg-active: #333333;
+  --color-bg-sunken: #080808;
 
-  --color-border: #3a3a3a;
-  --color-border-subtle: #2a2a2a;
-  --color-border-focus: #ff9500;
+  --color-border: #252525;
+  --color-border-subtle: #1a1a1a;
+  --color-border-focus: #e8820e;
 
-  --color-text-primary: #d8d8d8;
-  --color-text-secondary: #888888;
-  --color-text-muted: #555555;
-  --color-text-inverse: #141414;
+  --color-text-primary: #c8c8c8;
+  --color-text-secondary: #6e6e6e;
+  --color-text-muted: #3e3e3e;
+  --color-text-inverse: #0d0d0d;
 
-  --color-accent: #ff9500;
-  --color-accent-hover: #ffaa33;
-  --color-accent-active: #e68600;
-  --color-accent-dim: rgba(255, 149, 0, 0.15);
+  /* Amber signal color — warm, reads like hardware LEDs */
+  --color-accent: #e8820e;
+  --color-accent-hover: #f59a2e;
+  --color-accent-active: #cc6e00;
+  --color-accent-dim: rgba(232, 130, 14, 0.08);
+  --color-accent-glow: rgba(232, 130, 14, 0.25);
 
-  --color-success: #4caf50;
-  --color-warning: #ff9800;
-  --color-error: #f44336;
-  --color-info: #5b9bd5;
+  --color-success: #3a8a3e;
+  --color-warning: #c47a1a;
+  --color-error: #c44040;
+  --color-info: #4a7da8;
 
   /* Visualization colors */
-  --color-waveform: #ff9500;
-  --color-spectrum: #4caf50;
-  --color-grain-active: #ff9500;
-  --color-grain-inactive: #3a3a3a;
-  --color-scatter-point: #ff9500;
-  --color-scatter-hover: #ffcc80;
+  --color-waveform: #e8820e;
+  --color-spectrum: #3a8a3e;
+  --color-grain-active: #e8820e;
+  --color-grain-inactive: #1c1c1c;
+  --color-scatter-point: #e8820e;
+  --color-scatter-hover: #f5c47a;
 
   /* Spacing — 4px base */
   --spacing-xs: 4px;
@@ -43,21 +47,21 @@
   --spacing-xl: 24px;
   --spacing-xxl: 32px;
 
-  /* Border radius */
-  --radius-sm: 2px;
-  --radius-md: 3px;
-  --radius-lg: 6px;
+  /* Border radius — sharp */
+  --radius-sm: 1px;
+  --radius-md: 2px;
+  --radius-lg: 4px;
   --radius-round: 50%;
 
   /* Typography */
-  --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  --font-family-mono: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  --font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-family-mono: 'JetBrains Mono', 'SF Mono', monospace;
 
-  --font-size-xs: 10px;
-  --font-size-sm: 11px;
-  --font-size-md: 12px;
-  --font-size-lg: 13px;
-  --font-size-xl: 15px;
+  --font-size-xs: 9px;
+  --font-size-sm: 10px;
+  --font-size-md: 11px;
+  --font-size-lg: 12px;
+  --font-size-xl: 14px;
   --font-size-xxl: 18px;
 
   --font-weight-normal: 400;
@@ -69,15 +73,16 @@
   --line-height-relaxed: 1.6;
 
   /* Shadows */
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.6);
-  --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.6);
+  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.7);
+  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.8);
+  --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.5);
+  --shadow-glow: 0 0 12px rgba(232, 130, 14, 0.15);
 
   /* Transitions */
-  --transition-fast: 80ms ease;
-  --transition-normal: 150ms ease;
-  --transition-slow: 250ms ease;
+  --transition-fast: 60ms ease;
+  --transition-normal: 120ms ease;
+  --transition-slow: 200ms ease;
 
   /* Z-index layers */
   --z-base: 0;

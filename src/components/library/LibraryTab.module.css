@@ -3,13 +3,14 @@
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+  background-color: var(--color-bg-primary);
 }
 
 .toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 36px;
+  height: 34px;
   padding: 0 var(--spacing-md);
   background-color: var(--color-bg-secondary);
   border-bottom: 1px solid var(--color-border);
@@ -18,7 +19,7 @@
 
 .viewButtons {
   display: flex;
-  gap: 2px;
+  gap: 1px;
 }
 
 .viewButton {
@@ -37,14 +38,17 @@
 }
 
 .viewButton.active {
-  color: var(--color-text-primary);
+  color: var(--color-accent);
 }
 
 .info {
   display: flex;
   gap: var(--spacing-lg);
+  font-family: var(--font-family-mono);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
 }
 
 .grainCount {
@@ -63,19 +67,22 @@
 .configButton,
 .saveButton,
 .loadButton {
-  padding: 3px var(--spacing-sm);
+  padding: 2px var(--spacing-sm);
+  font-family: var(--font-family-mono);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   transition: color var(--transition-fast);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
 }
 
 .configButton:hover,
 .saveButton:hover,
 .loadButton:hover {
   color: var(--color-text-secondary);
-  border-color: var(--color-border);
+  border-color: var(--color-text-muted);
 }
 
 .content {
@@ -90,23 +97,24 @@
   align-items: center;
   justify-content: center;
   height: 100%;
-  gap: var(--spacing-lg);
+  gap: var(--spacing-xl);
 }
 
 .emptyActions {
   display: flex;
   align-items: center;
   gap: var(--spacing-sm);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
 }
 
 .settingsLink,
 .loadLink {
-  color: var(--color-text-secondary);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
   padding: 0;
   transition: color var(--transition-fast);
-  font-size: var(--font-size-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
 }
 
 .settingsLink:hover,
@@ -139,8 +147,8 @@
 }
 
 .bpmInput {
-  font-size: 2.5rem;
-  font-weight: var(--font-weight-bold);
+  font-size: 3rem;
+  font-weight: 700;
   font-family: var(--font-family-mono);
   color: var(--color-accent);
   line-height: 1;
@@ -151,6 +159,7 @@
   width: 7ch;
   transition: border-color var(--transition-fast);
   -moz-appearance: textfield;
+  text-shadow: 0 0 20px var(--color-accent-glow);
 }
 
 .bpmInput::-webkit-inner-spin-button,
@@ -166,13 +175,15 @@
 }
 
 .bpmLabel {
+  font-family: var(--font-family-mono);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.15em;
+  letter-spacing: 3px;
 }
 
 .bpmConfidence {
+  font-family: var(--font-family-mono);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
 }
@@ -180,14 +191,19 @@
 .analyzeButton {
   width: 100%;
   padding: var(--spacing-sm) var(--spacing-xl);
+  font-family: var(--font-family-mono);
   font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-bold);
   color: var(--color-text-inverse);
   background-color: var(--color-accent);
   border-radius: var(--radius-md);
-  transition: background-color var(--transition-fast);
+  transition: all var(--transition-fast);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  box-shadow: var(--shadow-glow);
 }
 
 .analyzeButton:hover {
   background-color: var(--color-accent-hover);
+  box-shadow: 0 0 20px var(--color-accent-glow);
 }

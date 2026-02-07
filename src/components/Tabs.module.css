@@ -1,17 +1,19 @@
 .tabs {
   display: flex;
-  gap: 2px;
+  gap: 0;
   -webkit-app-region: no-drag;
 }
 
 .tab {
   padding: var(--spacing-xs) var(--spacing-md);
+  font-family: var(--font-family-mono);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   color: var(--color-text-muted);
-  border-radius: var(--radius-md);
   transition: color var(--transition-fast);
-  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  position: relative;
 }
 
 .tab:hover {
@@ -20,4 +22,15 @@
 
 .tab.active {
   color: var(--color-text-primary);
+}
+
+.tab.active::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: var(--spacing-md);
+  right: var(--spacing-md);
+  height: 1px;
+  background-color: var(--color-accent);
+  box-shadow: 0 0 6px var(--color-accent-glow);
 }

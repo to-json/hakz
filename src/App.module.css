@@ -8,9 +8,9 @@
 .header {
   display: flex;
   align-items: center;
-  height: 36px;
+  height: 38px;
   padding: 0 var(--spacing-md);
-  background-color: var(--color-bg-secondary);
+  background-color: var(--color-bg-sunken);
   border-bottom: 1px solid var(--color-border);
   flex-shrink: 0;
   gap: var(--spacing-lg);
@@ -18,13 +18,14 @@
 }
 
 .logo {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
-  color: var(--color-accent);
-  letter-spacing: 2px;
-  text-transform: uppercase;
   font-family: var(--font-family-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-accent);
+  letter-spacing: 4px;
+  text-transform: uppercase;
   -webkit-app-region: no-drag;
+  text-shadow: 0 0 20px var(--color-accent-glow);
 }
 
 .settingsButton {

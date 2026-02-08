@@ -1,11 +1,11 @@
 use serde::{Deserialize, Serialize};
 use std::fs::File;
-use std::io::{BufReader, BufWriter};
+use std::io::BufWriter;
 use std::path::Path;
 use thiserror::Error;
 use tracing::info;
 
-use super::grain::{Corpus, GrainInfo};
+use super::grain::{Corpus, GrainInfo, VideoSource};
 use super::index::IndexData;
 use super::stats::CorpusStats;
 
@@ -56,7 +56,7 @@ pub struct ProjectionCoords {
     pub method: String, // "pca" or "umap"
 }
 
-/// Complete project file format
+/// Complete project file format (V2 — multi-source)
 #[derive(Serialize, Deserialize)]
 pub struct ProjectFile {
     pub metadata: ProjectMetadata,
@@ -71,6 +71,8 @@ pub struct ProjectFile {
     pub index_data: IndexData,
     pub projection: Option<ProjectionCoords>,
     pub thumbnails: Vec<Option<String>>, // Base64 encoded thumbnails
+    #[serde(default)]
+    pub sources: Vec<VideoSource>,
 }
 
 impl ProjectFile {
@@ -107,6 +109,7 @@ impl ProjectFile {
             index_data,
             projection,
             thumbnails,
+            sources: corpus.sources.clone(),
         }
     }
 
@@ -119,18 +122,87 @@ impl ProjectFile {
         Ok(())
     }
 
-    /// Load from file
+    /// Load from file (tries V2 with sources first, falls back to V1)
     pub fn load<P: AsRef<Path>>(path: P) -> Result<Self, ProjectError> {
-        let file = File::open(path)?;
-        let reader = BufReader::new(file);
-        let project: Self = bincode::deserialize_from(reader)?;
-        info!("Project loaded with {} grains", project.grains.len());
-        Ok(project)
+        let data = std::fs::read(path)?;
+
+        // Try V2 (current format with sources)
+        if let Ok(project) = bincode::deserialize::<Self>(&data) {
+            info!("Project loaded (V2) with {} grains", project.grains.len());
+            return Ok(project);
+        }
+
+        // Fall back to V1 (legacy without sources)
+        let v1: ProjectFileV1 = bincode::deserialize(&data)?;
+        info!("Project loaded (V1 legacy) with {} grains", v1.grains.len());
+        Ok(v1.into_v2())
     }
 
     /// Get grain count
     pub fn grain_count(&self) -> usize {
         self.grains.len()
+    }
+}
+
+/// Legacy V1 grain info (without source_index)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct GrainInfoV1 {
+    pub id: u32,
+    pub timestamp_ms: f64,
+    pub duration_ms: f64,
+    pub features: [f32; 16],
+}
+
+/// Legacy V1 project file format (single video, no sources vec)
+#[derive(Serialize, Deserialize)]
+struct ProjectFileV1 {
+    metadata: ProjectMetadata,
+    video_path: String,
+    video_width: u32,
+    video_height: u32,
+    video_duration_ms: f64,
+    sample_rate: u32,
+    grains: Vec<GrainInfoV1>,
+    audio_data: Vec<Vec<f32>>,
+    stats: CorpusStats,
+    index_data: IndexData,
+    projection: Option<ProjectionCoords>,
+    thumbnails: Vec<Option<String>>,
+}
+
+impl ProjectFileV1 {
+    fn into_v2(self) -> ProjectFile {
+        let source = VideoSource {
+            path: self.video_path.clone(),
+            proxy_path: crate::video::transcode::proxy_path_for(&self.video_path)
+                .to_string_lossy()
+                .into_owned(),
+            width: self.video_width,
+            height: self.video_height,
+            duration_ms: self.video_duration_ms,
+        };
+        let grains = self.grains.into_iter().map(|g| GrainInfo {
+            id: g.id,
+            timestamp_ms: g.timestamp_ms,
+            duration_ms: g.duration_ms,
+            features: g.features,
+            source_index: 0,
+        }).collect();
+        ProjectFile {
+            metadata: self.metadata,
+            video_path: self.video_path,
+            video_width: self.video_width,
+            video_height: self.video_height,
+            video_duration_ms: self.video_duration_ms,
+            sample_rate: self.sample_rate,
+            grains,
+            audio_data: self.audio_data,
+            stats: self.stats,
+            index_data: self.index_data,
+            projection: self.projection,
+            thumbnails: self.thumbnails,
+            sources: vec![source],
+        }
     }
 }
 

@@ -15,6 +15,7 @@ pub struct GrainMatchEvent {
     pub grain_id: u32,
     pub distance: f32,
     pub timestamp_ms: f64,
+    pub source_index: usize,
 }
 
 /// Event payload for waveform display
@@ -31,6 +32,7 @@ pub struct AudioProcessor {
     player: Arc<GrainPlayer>,
     app_handle: AppHandle,
     grain_timestamps: Arc<Vec<f64>>,
+    grain_source_indices: Arc<Vec<usize>>,
     running: Arc<AtomicBool>,
     // Event throttling
     last_match_event: Instant,
@@ -47,6 +49,7 @@ impl AudioProcessor {
         player: Arc<GrainPlayer>,
         app_handle: AppHandle,
         grain_timestamps: Vec<f64>,
+        grain_source_indices: Vec<usize>,
         running: Arc<AtomicBool>,
     ) -> Self {
         Self {
@@ -56,6 +59,7 @@ impl AudioProcessor {
             player,
             app_handle,
             grain_timestamps: Arc::new(grain_timestamps),
+            grain_source_indices: Arc::new(grain_source_indices),
             running,
             last_match_event: Instant::now(),
             last_waveform_event: Instant::now(),
@@ -158,11 +162,16 @@ impl AudioProcessor {
             .get(grain_id as usize)
             .copied()
             .unwrap_or(0.0);
+        let source_index = self.grain_source_indices
+            .get(grain_id as usize)
+            .copied()
+            .unwrap_or(0);
 
         let event = GrainMatchEvent {
             grain_id,
             distance,
             timestamp_ms,
+            source_index,
         };
 
         if let Err(e) = self.app_handle.emit("grain-match", &event) {

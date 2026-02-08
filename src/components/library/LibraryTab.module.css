@@ -64,6 +64,7 @@
   gap: var(--spacing-xs);
 }
 
+.addButton,
 .configButton,
 .saveButton,
 .loadButton {
@@ -78,6 +79,7 @@
   letter-spacing: 0.5px;
 }
 
+.addButton:hover,
 .configButton:hover,
 .saveButton:hover,
 .loadButton:hover {
@@ -206,4 +208,22 @@
 .analyzeButton:hover {
   background-color: var(--color-accent-hover);
   box-shadow: 0 0 20px var(--color-accent-glow);
+}
+
+.cancelButton {
+  width: 100%;
+  padding: var(--spacing-sm) var(--spacing-xl);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  transition: all var(--transition-fast);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.cancelButton:hover {
+  color: var(--color-text-secondary);
+  border-color: var(--color-text-muted);
 }

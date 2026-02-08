@@ -7,6 +7,7 @@ import { TimelineStrip } from "./TimelineStrip";
 import { GrainTable } from "./GrainTable";
 import { AnalysisConfig } from "./AnalysisConfig";
 import { useCorpusStore } from "../../stores/corpus";
+import { openVideoFile } from "../../lib/tauri";
 import styles from "./LibraryTab.module.css";
 
 type ViewMode = "scatter" | "timeline" | "table";
@@ -36,6 +37,13 @@ export const LibraryTab: Component = () => {
     }
   };
 
+  const handleAddVideo = async () => {
+    const path = await openVideoFile();
+    if (path) {
+      await corpus.prepareVideo(path);
+    }
+  };
+
   return (
     <div class={styles.container}>
       <Show when={!corpus.isLoaded() && !corpus.isAnalyzing() && !corpus.isPreparing() && !corpus.isPrepared()}>
@@ -53,7 +61,7 @@ export const LibraryTab: Component = () => {
         <ImportProgress progress={corpus.progress()} phase="prepare" />
       </Show>
 
-      <Show when={corpus.isPrepared() && !corpus.isAnalyzing() && !corpus.isLoaded()}>
+      <Show when={corpus.isPrepared() && !corpus.isAnalyzing()}>
         <div class={styles.preparedState}>
           <div class={styles.bpmDisplay}>
             <input
@@ -81,8 +89,13 @@ export const LibraryTab: Component = () => {
           />
 
           <button class={styles.analyzeButton} onClick={() => corpus.analyzeVideo()}>
-            Analyze Grains
+            {corpus.isLoaded() ? "Add Grains" : "Analyze Grains"}
           </button>
+          <Show when={corpus.isLoaded()}>
+            <button class={styles.cancelButton} onClick={() => corpus.cancelAdd()}>
+              Cancel
+            </button>
+          </Show>
         </div>
       </Show>
 
@@ -90,7 +103,7 @@ export const LibraryTab: Component = () => {
         <ImportProgress progress={corpus.progress()} phase="analyze" />
       </Show>
 
-      <Show when={corpus.isLoaded()}>
+      <Show when={corpus.isLoaded() && !corpus.isPreparing() && !corpus.isPrepared() && !corpus.isAnalyzing()}>
         <div class={styles.toolbar}>
           <div class={styles.viewButtons}>
             <button
@@ -125,6 +138,9 @@ export const LibraryTab: Component = () => {
           </div>
 
           <div class={styles.toolbarRight}>
+            <button class={styles.addButton} onClick={handleAddVideo} title="Add video">
+              +
+            </button>
             <button class={styles.saveButton} onClick={handleSave}>
               Save
             </button>

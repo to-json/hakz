@@ -23,6 +23,7 @@ let frameInFlight = false;
 let currentGrainStartWall = 0;
 let currentGrainTimestampMs = 0;
 let currentGrainDurationMs = 0;
+let currentSourceIndex = 0;
 let frameRafId: number | null = null;
 
 function loadSavedParams(): EngineParams {
@@ -51,11 +52,11 @@ const [params, setParamsSignal] = createSignal<EngineParams>(loadSavedParams());
 // Request a video frame at the given timestamp, with backpressure + staleness guard.
 // Only one request can be in flight at a time — this prevents flooding the backend
 // with 60fps decode requests that pile up and stall the tokio runtime.
-function requestVideoFrame(videoMs: number) {
+function requestVideoFrame(videoMs: number, sourceIndex: number) {
   if (frameInFlight) return;
   frameInFlight = true;
   const reqId = ++frameRequestCounter;
-  invoke<string>("get_video_frame", { timestampMs: videoMs })
+  invoke<string>("get_video_frame", { timestampMs: videoMs, sourceIndex })
     .then((url) => {
       if (reqId === frameRequestCounter) {
         setCurrentFrameUrl(url);
@@ -78,7 +79,7 @@ function startFrameLoop() {
     // Clamp to grain duration so we don't overshoot
     const offset = Math.min(elapsed, currentGrainDurationMs);
     const videoMs = currentGrainTimestampMs + offset;
-    requestVideoFrame(videoMs);
+    requestVideoFrame(videoMs, currentSourceIndex);
     frameRafId = requestAnimationFrame(tick);
   }
   frameRafId = requestAnimationFrame(tick);
@@ -92,10 +93,10 @@ function stopFrameLoop() {
 }
 
 // Listen for match events from backend
-listen<{ grain_id: number; distance: number; timestamp_ms: number }>(
+listen<{ grain_id: number; distance: number; timestamp_ms: number; source_index: number }>(
   "grain-match",
   (event) => {
-    const { grain_id, distance, timestamp_ms } = event.payload;
+    const { grain_id, distance, timestamp_ms, source_index } = event.payload;
     setCurrentGrainId(grain_id);
     // Convert distance to confidence (inverse, bounded 0-1)
     const confidence = Math.max(0, 1 - distance / 10);
@@ -106,10 +107,11 @@ listen<{ grain_id: number; distance: number; timestamp_ms: number }>(
     const grain = grains.find((g) => g.id === grain_id);
     currentGrainTimestampMs = timestamp_ms;
     currentGrainDurationMs = grain?.duration_ms ?? 100;
+    currentSourceIndex = source_index;
     currentGrainStartWall = performance.now();
 
     // Immediately request the first frame for this grain
-    requestVideoFrame(timestamp_ms);
+    requestVideoFrame(timestamp_ms, source_index);
   }
 );
 

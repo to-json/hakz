@@ -11,6 +11,8 @@ pub struct CorpusGrain {
     pub features: [f32; 16],
     pub audio_data: Vec<f32>,
     pub thumbnail_data: Option<String>, // Base64 encoded thumbnail
+    #[serde(default)]
+    pub source_index: usize,
 }
 
 impl CorpusGrain {
@@ -25,8 +27,19 @@ impl CorpusGrain {
             features: [0.0; 16],
             audio_data: Vec::new(),
             thumbnail_data: None,
+            source_index: 0,
         }
     }
+}
+
+/// Video source metadata
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VideoSource {
+    pub path: String,
+    pub proxy_path: String,
+    pub width: u32,
+    pub height: u32,
+    pub duration_ms: f64,
 }
 
 /// Compact grain info for serialization (without audio data)
@@ -36,6 +49,8 @@ pub struct GrainInfo {
     pub timestamp_ms: f64,
     pub duration_ms: f64,
     pub features: [f32; 16],
+    #[serde(default)]
+    pub source_index: usize,
 }
 
 impl From<&CorpusGrain> for GrainInfo {
@@ -45,6 +60,7 @@ impl From<&CorpusGrain> for GrainInfo {
             timestamp_ms: grain.timestamp_ms,
             duration_ms: grain.duration_ms,
             features: grain.features,
+            source_index: grain.source_index,
         }
     }
 }
@@ -58,6 +74,8 @@ pub struct Corpus {
     pub video_width: u32,
     pub video_height: u32,
     pub video_duration_ms: f64,
+    #[serde(default)]
+    pub sources: Vec<VideoSource>,
 }
 
 impl Corpus {
@@ -69,6 +87,7 @@ impl Corpus {
             video_width: 0,
             video_height: 0,
             video_duration_ms: 0.0,
+            sources: Vec::new(),
         }
     }
 

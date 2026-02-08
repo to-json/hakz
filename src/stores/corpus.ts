@@ -10,6 +10,7 @@ export interface GrainInfo {
   rms: number;
   centroid: number;
   thumbnail: string | null;
+  source_index: number;
 }
 
 interface AnalysisResult {
@@ -93,7 +94,8 @@ async function analyzeVideo() {
   setProgress(0);
 
   try {
-    const result = await invoke<AnalysisResult>("analyze_video", {
+    const command = isLoaded() ? "add_to_corpus" : "analyze_video";
+    const result = await invoke<AnalysisResult>(command, {
       videoPath: videoPath(),
       config: analysisConfig(),
     });
@@ -110,6 +112,10 @@ async function analyzeVideo() {
     setIsAnalyzing(false);
     setProgress(0);
   }
+}
+
+function cancelAdd() {
+  setIsPrepared(false);
 }
 
 async function saveProject(path: string) {
@@ -162,6 +168,7 @@ export function useCorpusStore() {
     setAnalysisConfig,
     prepareVideo,
     analyzeVideo,
+    cancelAdd,
     saveProject,
     loadProject,
     selectGrain,

@@ -27,6 +27,7 @@ pub fn run() {
             stop_audio,
             prepare_video,
             analyze_video,
+            add_to_corpus,
             get_analysis_progress,
             save_project,
             load_project,

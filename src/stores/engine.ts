@@ -19,6 +19,7 @@ const PARAMS_STORAGE_KEY = "hakz-engine-params";
 
 // Live frame seeking state
 let frameRequestCounter = 0;
+let frameInFlight = false;
 let currentGrainStartWall = 0;
 let currentGrainTimestampMs = 0;
 let currentGrainDurationMs = 0;
@@ -47,15 +48,25 @@ function loadSavedParams(): EngineParams {
 
 const [params, setParamsSignal] = createSignal<EngineParams>(loadSavedParams());
 
-// Request a video frame at the given timestamp, with staleness guard
+// Request a video frame at the given timestamp, with backpressure + staleness guard.
+// Only one request can be in flight at a time — this prevents flooding the backend
+// with 60fps decode requests that pile up and stall the tokio runtime.
 function requestVideoFrame(videoMs: number) {
+  if (frameInFlight) return;
+  frameInFlight = true;
   const reqId = ++frameRequestCounter;
-  invoke<string>("get_video_frame", { timestampMs: videoMs }).then((url) => {
-    // Only apply if this is still the most recent request
-    if (reqId === frameRequestCounter) {
-      setCurrentFrameUrl(url);
-    }
-  });
+  invoke<string>("get_video_frame", { timestampMs: videoMs })
+    .then((url) => {
+      if (reqId === frameRequestCounter) {
+        setCurrentFrameUrl(url);
+      }
+    })
+    .catch((err) => {
+      console.error("Frame request failed:", err);
+    })
+    .finally(() => {
+      frameInFlight = false;
+    });
 }
 
 // Continuously seek within the current grain's video span

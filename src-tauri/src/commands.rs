@@ -714,8 +714,12 @@ pub async fn get_frame(
     grain_id: u32,
     timestamp_ms: f64,
 ) -> Result<String, String> {
-    let cache = state.frame_cache.lock();
-    let cache = cache.as_ref().ok_or("No frame cache")?;
+    // Clone the Arc immediately to release the outer lock — holding it during
+    // decode + PNG encode blocks all other frame_cache access and starves tokio.
+    let cache = {
+        let guard = state.frame_cache.lock();
+        Arc::clone(guard.as_ref().ok_or("No frame cache")?)
+    };
 
     let frame = cache
         .get_frame(grain_id, timestamp_ms)
@@ -729,8 +733,10 @@ pub async fn get_video_frame(
     state: State<'_, AppState>,
     timestamp_ms: f64,
 ) -> Result<String, String> {
-    let cache = state.frame_cache.lock();
-    let cache = cache.as_ref().ok_or("No frame cache")?;
+    let cache = {
+        let guard = state.frame_cache.lock();
+        Arc::clone(guard.as_ref().ok_or("No frame cache")?)
+    };
 
     let frame = cache
         .decode_frame_at(timestamp_ms)

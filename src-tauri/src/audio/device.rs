@@ -32,14 +32,14 @@ pub fn enumerate_devices() -> Result<Vec<DeviceInfo>, DeviceError> {
 
     let default_input_name = host
         .default_input_device()
-        .and_then(|d| d.name().ok());
+        .and_then(|d| d.description().ok().map(|desc| desc.name().to_string()));
     let default_output_name = host
         .default_output_device()
-        .and_then(|d| d.name().ok());
+        .and_then(|d| d.description().ok().map(|desc| desc.name().to_string()));
 
     // Input devices
     for (idx, device) in host.input_devices()?.enumerate() {
-        if let Ok(name) = device.name() {
+        if let Ok(name) = device.description().map(|d| d.name().to_string()) {
             let is_default = default_input_name.as_ref() == Some(&name);
             devices.push(DeviceInfo {
                 id: format!("input_{}", idx),
@@ -52,7 +52,7 @@ pub fn enumerate_devices() -> Result<Vec<DeviceInfo>, DeviceError> {
 
     // Output devices
     for (idx, device) in host.output_devices()?.enumerate() {
-        if let Ok(name) = device.name() {
+        if let Ok(name) = device.description().map(|d| d.name().to_string()) {
             let is_default = default_output_name.as_ref() == Some(&name);
             devices.push(DeviceInfo {
                 id: format!("output_{}", idx),

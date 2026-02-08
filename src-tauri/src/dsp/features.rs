@@ -50,7 +50,7 @@ impl Default for FeatureVector {
 
 /// Compute spectral centroid from magnitude spectrum
 /// Returns normalized centroid in range [0, 1]
-pub fn spectral_centroid(magnitudes: &[f32], sample_rate: f32, fft_size: usize) -> f32 {
+pub fn spectral_centroid(magnitudes: &[f32], sample_rate: f32) -> f32 {
     let nyquist = sample_rate / 2.0;
     let bin_width = nyquist / magnitudes.len() as f32;
 
@@ -158,13 +158,13 @@ mod tests {
         // All energy in low frequencies
         let mut mags = vec![0.0; 100];
         mags[1] = 1.0;
-        let centroid = spectral_centroid(&mags, 44100.0, 2048);
+        let centroid = spectral_centroid(&mags, 44100.0);
         assert!(centroid < 0.1);
 
         // All energy in high frequencies
         let mut mags = vec![0.0; 100];
         mags[99] = 1.0;
-        let centroid = spectral_centroid(&mags, 44100.0, 2048);
+        let centroid = spectral_centroid(&mags, 44100.0);
         assert!(centroid > 0.9);
     }
 }

@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
-use tauri::{AppHandle, Emitter, Manager, State};
-use tracing::{debug, error, info};
+use tauri::{AppHandle, Emitter, State};
+use tracing::{error, info};
 
 use crate::audio::{
     device::DeviceInfo, file_reader::FileReaderThread, stream::AudioManager, AudioRingBuffer,
@@ -23,7 +23,7 @@ use crate::dsp::{
     FeatureVector,
 };
 use crate::engine::{
-    params::EngineParams, AtomicParams, AudioProcessor, Engine, GrainPlayer, RealtimeMatcher,
+    params::EngineParams, AtomicParams, AudioProcessor, Engine, RealtimeMatcher,
 };
 use crate::video::{
     decoder::VideoDecoder, frame_cache::FrameCache, thumbnail::frame_to_data_url,
@@ -136,7 +136,7 @@ pub fn get_audio_devices() -> Result<Vec<DeviceInfo>, String> {
 
 #[tauri::command]
 pub fn set_audio_device(
-    state: State<'_, AppState>,
+    _state: State<'_, AppState>,
     input_id: String,
     output_id: String,
 ) -> Result<(), String> {
@@ -318,7 +318,7 @@ fn analyze_prepared_data(
             let magnitude_spectrum: Vec<f32> = power_spectrum.iter().map(|x| x.sqrt()).collect();
 
             features.centroid =
-                spectral_centroid(&magnitude_spectrum, sample_rate as f32, config.fft_size);
+                spectral_centroid(&magnitude_spectrum, sample_rate as f32);
             let fft_window = &segment[..config.fft_size];
             features.rms = rms(fft_window);
             features.zcr = zero_crossing_rate(fft_window);
@@ -635,7 +635,7 @@ pub async fn save_project(state: State<'_, AppState>, path: String) -> Result<()
 
 #[tauri::command]
 pub async fn load_project(
-    app: AppHandle,
+    _app: AppHandle,
     state: State<'_, AppState>,
     path: String,
 ) -> Result<AnalysisResult, String> {

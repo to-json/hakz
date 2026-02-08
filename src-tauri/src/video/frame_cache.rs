@@ -118,7 +118,7 @@ impl Default for Base64Transport {
 }
 
 impl FrameTransport for Base64Transport {
-    fn send_frame(&self, frame: &RgbFrame) -> Result<FrameHandle, TransportError> {
+    fn send_frame(&self, _frame: &RgbFrame) -> Result<FrameHandle, TransportError> {
         let mut counter = self.frame_counter.lock();
         *counter += 1;
         Ok(FrameHandle { id: *counter })

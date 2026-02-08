@@ -224,7 +224,7 @@ fn start_streams(
     let input_config = get_preferred_config(&input_device, true)?;
     let output_config = get_preferred_config(&output_device, false)?;
 
-    let device_sr = input_config.sample_rate().0;
+    let device_sr = input_config.sample_rate();
     sample_rate_out.store(target_sample_rate, Ordering::SeqCst);
     let channels = input_config.channels() as usize;
 
@@ -268,7 +268,7 @@ fn start_streams(
     let output_channels = output_config.channels() as usize;
     let out_config = cpal::StreamConfig {
         channels: output_config.channels(),
-        sample_rate: cpal::SampleRate(target_sample_rate),
+        sample_rate: target_sample_rate,
         buffer_size: cpal::BufferSize::Default,
     };
     let output_stream = output_device.build_output_stream(
@@ -306,7 +306,7 @@ fn start_output_stream(
     // Override the config sample rate to match our file's rate
     let config = cpal::StreamConfig {
         channels: output_config.channels(),
-        sample_rate: cpal::SampleRate(sr),
+        sample_rate: sr,
         buffer_size: cpal::BufferSize::Default,
     };
 
@@ -348,10 +348,10 @@ fn get_preferred_config(
     for rate in preferred_rates {
         for config in &configs {
             if config.sample_format() == SampleFormat::F32
-                && config.min_sample_rate().0 <= rate
-                && config.max_sample_rate().0 >= rate
+                && config.min_sample_rate() <= rate
+                && config.max_sample_rate() >= rate
             {
-                return Ok(config.clone().with_sample_rate(cpal::SampleRate(rate)));
+                return Ok(config.clone().with_sample_rate(rate));
             }
         }
     }
@@ -360,10 +360,9 @@ fn get_preferred_config(
         if config.sample_format() == SampleFormat::F32 {
             let rate = config
                 .min_sample_rate()
-                .0
                 .max(44100)
-                .min(config.max_sample_rate().0);
-            return Ok(config.clone().with_sample_rate(cpal::SampleRate(rate)));
+                .min(config.max_sample_rate());
+            return Ok(config.clone().with_sample_rate(rate));
         }
     }
 

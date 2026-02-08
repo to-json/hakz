@@ -111,7 +111,7 @@ impl RealtimeMatcher {
 
         // Spectral centroid
         features.centroid =
-            features::spectral_centroid(&magnitude_spectrum, self.sample_rate as f32, self.fft.fft_size());
+            features::spectral_centroid(&magnitude_spectrum, self.sample_rate as f32);
 
         // RMS
         features.rms = features::rms(&self.buffer);

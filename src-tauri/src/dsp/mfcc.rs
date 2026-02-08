@@ -2,7 +2,6 @@ use std::f32::consts::PI;
 
 /// Mel-frequency cepstral coefficients extractor
 pub struct MfccExtractor {
-    sample_rate: f32,
     fft_size: usize,
     num_filters: usize,
     num_coeffs: usize,
@@ -19,7 +18,6 @@ impl MfccExtractor {
         let dct_matrix = create_dct_matrix(num_filters, num_coeffs);
 
         Self {
-            sample_rate,
             fft_size,
             num_filters,
             num_coeffs,

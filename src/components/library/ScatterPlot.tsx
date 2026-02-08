@@ -1,4 +1,4 @@
-import { Component, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { Component, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import type { GrainInfo } from "../../stores/corpus";
 import styles from "./ScatterPlot.module.css";
 
@@ -27,19 +27,28 @@ export const ScatterPlot: Component<ScatterPlotProps> = (props) => {
     };
   };
 
+  // Memoize projection bounds — only recompute when projection data changes
+  const bounds = createMemo(() => {
+    const proj = props.projection;
+    if (proj.length === 0) return { minX: 0, maxX: 1, minY: 0, maxY: 1 };
+    let minX = proj[0][0], maxX = proj[0][0];
+    let minY = proj[0][1], maxY = proj[0][1];
+    for (let i = 1; i < proj.length; i++) {
+      const x = proj[i][0], y = proj[i][1];
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    return { minX, maxX, minY, maxY };
+  });
+
   const projectToCanvas = (point: [number, number]) => {
     const { width, height } = getCanvasSize();
     const s = scale();
     const o = offset();
     const padding = 40;
-
-    // Find bounds
-    const xs = props.projection.map((p) => p[0]);
-    const ys = props.projection.map((p) => p[1]);
-    const minX = Math.min(...xs);
-    const maxX = Math.max(...xs);
-    const minY = Math.min(...ys);
-    const maxY = Math.max(...ys);
+    const { minX, maxX, minY, maxY } = bounds();
     const rangeX = maxX - minX || 1;
     const rangeY = maxY - minY || 1;
 
@@ -54,16 +63,31 @@ export const ScatterPlot: Component<ScatterPlotProps> = (props) => {
 
   const findGrainAt = (canvasX: number, canvasY: number): number | null => {
     const hitRadius = 10;
+    const hitRadiusSq = hitRadius * hitRadius;
     for (let i = 0; i < props.grains.length; i++) {
       if (i >= props.projection.length) continue;
       const { x, y } = projectToCanvas(props.projection[i]);
       const dx = canvasX - x;
       const dy = canvasY - y;
-      if (dx * dx + dy * dy < hitRadius * hitRadius) {
+      if (dx * dx + dy * dy < hitRadiusSq) {
         return props.grains[i].id;
       }
     }
     return null;
+  };
+
+  // Cache CSS colors so we don't call getComputedStyle per-grain
+  let bgColor = "#000";
+  let accentColor = "#fff";
+  let hoverColor = "#aaa";
+  let pointColor = "#666";
+
+  const cacheColors = () => {
+    const cs = getComputedStyle(document.body);
+    bgColor = cs.getPropertyValue("--color-bg-primary");
+    accentColor = cs.getPropertyValue("--color-accent");
+    hoverColor = cs.getPropertyValue("--color-scatter-hover");
+    pointColor = cs.getPropertyValue("--color-scatter-point");
   };
 
   const draw = () => {
@@ -77,41 +101,49 @@ export const ScatterPlot: Component<ScatterPlotProps> = (props) => {
     canvas.width = width;
     canvas.height = height;
 
-    // Clear
-    ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--color-bg-primary");
+    ctx.fillStyle = bgColor;
     ctx.fillRect(0, 0, width, height);
 
-    // Draw points
+    const currentHoveredId = hoveredId();
+    const currentSelectedId = props.selectedId;
+
+    // Draw normal points first, then hovered/selected on top
+    ctx.globalAlpha = 0.6;
+    ctx.fillStyle = pointColor;
     for (let i = 0; i < props.grains.length; i++) {
       if (i >= props.projection.length) continue;
-
       const grain = props.grains[i];
+      if (grain.id === currentSelectedId || grain.id === currentHoveredId) continue;
+
       const { x, y } = projectToCanvas(props.projection[i]);
-
-      const isSelected = grain.id === props.selectedId;
-      const isHovered = grain.id === hoveredId();
-
-      // Size based on RMS (loudness)
-      const baseRadius = 3;
-      const sizeScale = 1 + grain.rms * 3;
-      const radius = baseRadius * sizeScale * (isSelected ? 1.5 : isHovered ? 1.3 : 1);
+      const radius = 3 * (1 + grain.rms * 3);
 
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, Math.PI * 2);
-
-      if (isSelected) {
-        ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--color-accent");
-      } else if (isHovered) {
-        ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--color-scatter-hover");
-      } else {
-        ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--color-scatter-point");
-        ctx.globalAlpha = 0.6;
-      }
-
       ctx.fill();
-      ctx.globalAlpha = 1;
+    }
+    ctx.globalAlpha = 1;
+
+    // Draw hovered/selected on top
+    for (let i = 0; i < props.grains.length; i++) {
+      if (i >= props.projection.length) continue;
+      const grain = props.grains[i];
+      const isSelected = grain.id === currentSelectedId;
+      const isHovered = grain.id === currentHoveredId;
+      if (!isSelected && !isHovered) continue;
+
+      const { x, y } = projectToCanvas(props.projection[i]);
+      const baseRadius = 3 * (1 + grain.rms * 3);
+      const radius = baseRadius * (isSelected ? 1.5 : 1.3);
+
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = isSelected ? accentColor : hoverColor;
+      ctx.fill();
     }
   };
+
+  let mouseMoveRaf: number | null = null;
 
   const handleMouseMove = (e: MouseEvent) => {
     const canvas = canvasRef;
@@ -128,12 +160,25 @@ export const ScatterPlot: Component<ScatterPlotProps> = (props) => {
         y: prev.y + (y - start.y) / scale(),
       }));
       setDragStart({ x, y });
-      draw();
+      if (mouseMoveRaf === null) {
+        mouseMoveRaf = requestAnimationFrame(() => {
+          mouseMoveRaf = null;
+          draw();
+        });
+      }
     } else {
-      const id = findGrainAt(x, y);
-      setHoveredId(id);
-      canvas.style.cursor = id !== null ? "pointer" : "grab";
-      draw();
+      // Throttle hit-testing to rAF
+      if (mouseMoveRaf === null) {
+        mouseMoveRaf = requestAnimationFrame(() => {
+          mouseMoveRaf = null;
+          const id = findGrainAt(x, y);
+          if (id !== hoveredId()) {
+            setHoveredId(id);
+            canvas.style.cursor = id !== null ? "pointer" : "grab";
+            draw();
+          }
+        });
+      }
     }
   };
 
@@ -170,6 +215,7 @@ export const ScatterPlot: Component<ScatterPlotProps> = (props) => {
   };
 
   onMount(() => {
+    cacheColors();
     draw();
     window.addEventListener("resize", draw);
     window.addEventListener("mouseup", handleMouseUp);
@@ -178,6 +224,7 @@ export const ScatterPlot: Component<ScatterPlotProps> = (props) => {
   onCleanup(() => {
     window.removeEventListener("resize", draw);
     window.removeEventListener("mouseup", handleMouseUp);
+    if (mouseMoveRaf !== null) cancelAnimationFrame(mouseMoveRaf);
   });
 
   createEffect(() => {
@@ -185,6 +232,7 @@ export const ScatterPlot: Component<ScatterPlotProps> = (props) => {
     props.grains;
     props.projection;
     props.selectedId;
+    cacheColors();
     draw();
   });
 

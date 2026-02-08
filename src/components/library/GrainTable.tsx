@@ -1,4 +1,4 @@
-import { Component, For, createSignal } from "solid-js";
+import { Component, For, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import type { GrainInfo } from "../../stores/corpus";
 import styles from "./GrainTable.module.css";
 
@@ -11,11 +11,17 @@ interface GrainTableProps {
 type SortKey = "id" | "timestamp_ms" | "duration_ms" | "rms" | "centroid";
 type SortDir = "asc" | "desc";
 
+const ROW_HEIGHT = 32;
+const OVERSCAN = 10;
+
 export const GrainTable: Component<GrainTableProps> = (props) => {
+  let containerRef: HTMLDivElement | undefined;
   const [sortKey, setSortKey] = createSignal<SortKey>("id");
   const [sortDir, setSortDir] = createSignal<SortDir>("asc");
+  const [scrollTop, setScrollTop] = createSignal(0);
+  const [viewHeight, setViewHeight] = createSignal(400);
 
-  const sortedGrains = () => {
+  const sortedGrains = createMemo(() => {
     const key = sortKey();
     const dir = sortDir();
     return [...props.grains].sort((a, b) => {
@@ -24,7 +30,23 @@ export const GrainTable: Component<GrainTableProps> = (props) => {
       const cmp = aVal < bVal ? -1 : aVal > bVal ? 1 : 0;
       return dir === "asc" ? cmp : -cmp;
     });
-  };
+  });
+
+  const visibleRange = createMemo(() => {
+    const top = scrollTop();
+    const height = viewHeight();
+    const start = Math.max(0, Math.floor(top / ROW_HEIGHT) - OVERSCAN);
+    const end = Math.min(
+      sortedGrains().length,
+      Math.ceil((top + height) / ROW_HEIGHT) + OVERSCAN
+    );
+    return { start, end };
+  });
+
+  const visibleGrains = createMemo(() => {
+    const { start, end } = visibleRange();
+    return sortedGrains().slice(start, end);
+  });
 
   const handleSort = (key: SortKey) => {
     if (sortKey() === key) {
@@ -40,8 +62,25 @@ export const GrainTable: Component<GrainTableProps> = (props) => {
     return sortDir() === "asc" ? " ▲" : " ▼";
   };
 
+  const handleScroll = () => {
+    if (containerRef) {
+      setScrollTop(containerRef.scrollTop);
+    }
+  };
+
+  onMount(() => {
+    if (containerRef) {
+      setViewHeight(containerRef.clientHeight);
+      const ro = new ResizeObserver(() => {
+        if (containerRef) setViewHeight(containerRef.clientHeight);
+      });
+      ro.observe(containerRef);
+      onCleanup(() => ro.disconnect());
+    }
+  });
+
   return (
-    <div class={styles.container}>
+    <div class={styles.container} ref={containerRef} onScroll={handleScroll}>
       <table class={styles.table}>
         <thead>
           <tr>
@@ -64,12 +103,15 @@ export const GrainTable: Component<GrainTableProps> = (props) => {
           </tr>
         </thead>
         <tbody>
-          <For each={sortedGrains()}>
+          {/* Spacer for items above viewport */}
+          <tr style={{ height: `${visibleRange().start * ROW_HEIGHT}px` }} />
+          <For each={visibleGrains()}>
             {(grain) => (
               <tr
                 class={styles.row}
                 classList={{ [styles.selected]: grain.id === props.selectedId }}
                 onClick={() => props.onSelect(grain.id)}
+                style={{ height: `${ROW_HEIGHT}px` }}
               >
                 <td class={styles.mono}>{grain.id}</td>
                 <td class={styles.mono}>{formatTime(grain.timestamp_ms)}</td>
@@ -97,12 +139,15 @@ export const GrainTable: Component<GrainTableProps> = (props) => {
                       src={grain.thumbnail}
                       alt=""
                       class={styles.thumbnail}
+                      loading="lazy"
                     />
                   )}
                 </td>
               </tr>
             )}
           </For>
+          {/* Spacer for items below viewport */}
+          <tr style={{ height: `${Math.max(0, (sortedGrains().length - visibleRange().end) * ROW_HEIGHT)}px` }} />
         </tbody>
       </table>
     </div>

@@ -1,4 +1,4 @@
-import { Component, For, createSignal } from "solid-js";
+import { Component, For, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import type { GrainInfo } from "../../stores/corpus";
 import styles from "./TimelineStrip.module.css";
 
@@ -11,9 +11,39 @@ interface TimelineStripProps {
 
 export const TimelineStrip: Component<TimelineStripProps> = (props) => {
   let containerRef: HTMLDivElement | undefined;
+  let timelineRef: HTMLDivElement | undefined;
   const [scale, setScale] = createSignal(1);
+  const [scrollLeft, setScrollLeft] = createSignal(0);
+  const [viewWidth, setViewWidth] = createSignal(800);
 
-  const pixelsPerMs = () => (scale() * 0.1); // 0.1 pixels per ms at scale 1
+  const pixelsPerMs = () => scale() * 0.1;
+
+  // Only render grains visible in the scroll viewport (+ overscan)
+  const visibleGrains = createMemo(() => {
+    const ppm = pixelsPerMs();
+    const left = scrollLeft();
+    const width = viewWidth();
+    const overscan = 200; // px
+    const minMs = Math.max(0, (left - overscan) / ppm);
+    const maxMs = (left + width + overscan) / ppm;
+
+    return props.grains.filter(
+      (g) => g.timestamp_ms + g.duration_ms >= minMs && g.timestamp_ms <= maxMs
+    );
+  });
+
+  const visibleMarkers = createMemo(() => {
+    const ppm = pixelsPerMs();
+    const left = scrollLeft();
+    const width = viewWidth();
+    const minSec = Math.max(0, Math.floor(left / ppm / 1000));
+    const maxSec = Math.ceil((left + width) / ppm / 1000);
+    const markers: number[] = [];
+    for (let s = minSec; s <= maxSec; s++) {
+      markers.push(s);
+    }
+    return markers;
+  });
 
   const handleWheel = (e: WheelEvent) => {
     if (e.ctrlKey || e.metaKey) {
@@ -23,8 +53,25 @@ export const TimelineStrip: Component<TimelineStripProps> = (props) => {
     }
   };
 
+  const handleScroll = () => {
+    if (timelineRef) {
+      setScrollLeft(timelineRef.scrollLeft);
+    }
+  };
+
+  onMount(() => {
+    if (timelineRef) {
+      setViewWidth(timelineRef.clientWidth);
+      const ro = new ResizeObserver(() => {
+        if (timelineRef) setViewWidth(timelineRef.clientWidth);
+      });
+      ro.observe(timelineRef);
+      onCleanup(() => ro.disconnect());
+    }
+  });
+
   return (
-    <div class={styles.container}>
+    <div class={styles.container} ref={containerRef}>
       <div class={styles.header}>
         <span class={styles.label}>Timeline</span>
         <div class={styles.scaleControl}>
@@ -46,14 +93,15 @@ export const TimelineStrip: Component<TimelineStripProps> = (props) => {
 
       <div
         class={styles.timeline}
-        ref={containerRef}
+        ref={timelineRef}
         onWheel={handleWheel}
+        onScroll={handleScroll}
       >
         <div
           class={styles.track}
           style={{ width: `${props.duration * pixelsPerMs()}px` }}
         >
-          <For each={props.grains}>
+          <For each={visibleGrains()}>
             {(grain) => (
               <div
                 class={styles.grain}
@@ -64,29 +112,21 @@ export const TimelineStrip: Component<TimelineStripProps> = (props) => {
                 }}
                 onClick={() => props.onSelect(grain.id)}
                 title={`Grain ${grain.id}: ${grain.duration_ms.toFixed(0)}ms`}
-              >
-                {grain.thumbnail && (
-                  <img
-                    src={grain.thumbnail}
-                    alt=""
-                    class={styles.thumbnail}
-                  />
-                )}
-              </div>
+              />
             )}
           </For>
         </div>
 
         {/* Time markers */}
         <div class={styles.markers}>
-          <For each={Array.from({ length: Math.ceil(props.duration / 1000) + 1 })}>
-            {(_, i) => (
+          <For each={visibleMarkers()}>
+            {(sec) => (
               <div
                 class={styles.marker}
-                style={{ left: `${i() * 1000 * pixelsPerMs()}px` }}
+                style={{ left: `${sec * 1000 * pixelsPerMs()}px` }}
               >
                 <div class={styles.markerLine} />
-                <span class={styles.markerLabel}>{formatTime(i() * 1000)}</span>
+                <span class={styles.markerLabel}>{formatTime(sec * 1000)}</span>
               </div>
             )}
           </For>

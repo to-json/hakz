@@ -190,6 +190,48 @@
   color: var(--color-text-muted);
 }
 
+.noteDivisions {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  width: 100%;
+}
+
+.noteDivisionsLabel {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-right: var(--spacing-xs);
+  white-space: nowrap;
+}
+
+.noteButton {
+  flex: 1;
+  padding: var(--spacing-xs) 0;
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  background-color: var(--color-bg-tertiary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  transition: all var(--transition-fast);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.noteButton:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.noteButtonActive {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  background-color: var(--color-accent-dim, var(--color-bg-active));
+}
+
 .analyzeButton {
   width: 100%;
   padding: var(--spacing-sm) var(--spacing-xl);

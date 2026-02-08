@@ -1,4 +1,4 @@
-import { Component, createSignal } from "solid-js";
+import { Component, createEffect, createSignal } from "solid-js";
 import styles from "./AnalysisConfig.module.css";
 
 export interface AnalysisConfigData {
@@ -45,6 +45,11 @@ const presets = {
 
 export const AnalysisConfig: Component<AnalysisConfigProps> = (props) => {
   const [config, setConfig] = createSignal({ ...props.config });
+
+  // Sync internal state when parent updates config (e.g. note division buttons)
+  createEffect(() => {
+    setConfig({ ...props.config });
+  });
 
   const applyPreset = (preset: keyof typeof presets) => {
     const p = presets[preset];
@@ -156,9 +161,9 @@ export const AnalysisConfig: Component<AnalysisConfigProps> = (props) => {
         <input
           type="range"
           class={styles.slider}
-          min="10"
+          min="1"
           max="500"
-          step="10"
+          step="1"
           value={config().min_grain_ms}
           onInput={(e) =>
             onChangeField((c) => ({
@@ -176,9 +181,9 @@ export const AnalysisConfig: Component<AnalysisConfigProps> = (props) => {
         <input
           type="range"
           class={styles.slider}
-          min="100"
+          min="1"
           max="5000"
-          step="100"
+          step="1"
           value={config().max_grain_ms}
           onInput={(e) =>
             onChangeField((c) => ({

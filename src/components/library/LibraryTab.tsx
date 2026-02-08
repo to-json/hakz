@@ -6,7 +6,7 @@ import { ScatterPlot } from "./ScatterPlot";
 import { TimelineStrip } from "./TimelineStrip";
 import { GrainTable } from "./GrainTable";
 import { AnalysisConfig } from "./AnalysisConfig";
-import { useCorpusStore } from "../../stores/corpus";
+import { useCorpusStore, type NoteDivision } from "../../stores/corpus";
 import { openVideoFile } from "../../lib/tauri";
 import styles from "./LibraryTab.module.css";
 
@@ -80,6 +80,19 @@ export const LibraryTab: Component = () => {
             <span class={styles.bpmConfidence}>
               detected {corpus.detectedBpm()?.toFixed(1)} · {corpus.bpmConfidence() > 0.5 ? "high" : corpus.bpmConfidence() > 0.2 ? "medium" : "low"} confidence
             </span>
+          </div>
+
+          <div class={styles.noteDivisions}>
+            <span class={styles.noteDivisionsLabel}>min grain</span>
+            {(["32nd", "16th", "8th", "quarter", "half", "whole"] as NoteDivision[]).map((div) => (
+              <button
+                class={styles.noteButton}
+                classList={{ [styles.noteButtonActive]: corpus.noteDivision() === div }}
+                onClick={() => corpus.setNoteDivision(div)}
+              >
+                {div === "quarter" ? "1/4" : div === "half" ? "1/2" : div === "whole" ? "1" : div}
+              </button>
+            ))}
           </div>
 
           <AnalysisConfig

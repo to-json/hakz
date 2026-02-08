@@ -51,14 +51,41 @@ const [analysisConfig, setAnalysisConfig] = createSignal<AnalysisConfigData>({
   max_grain_ms: 1000,
 });
 
-/// 16th note duration in ms at given BPM
-function sixteenthNoteMs(bpm: number): number {
-  return Math.round(15000 / bpm);
+export type NoteDivision = "32nd" | "16th" | "8th" | "quarter" | "half" | "whole";
+
+// Beats per note division (relative to quarter note = 1 beat)
+const divisionBeats: Record<NoteDivision, number> = {
+  "32nd": 1 / 8,
+  "16th": 1 / 4,
+  "8th": 1 / 2,
+  "quarter": 1,
+  "half": 2,
+  "whole": 4,
+};
+
+const [noteDivision, setNoteDivisionRaw] = createSignal<NoteDivision>("16th");
+
+function noteDurationMs(bpm: number, division: NoteDivision): number {
+  // One beat = 60000 / bpm ms
+  return Math.round((60000 / bpm) * divisionBeats[division]);
+}
+
+function applyNoteDuration() {
+  const bpm = adjustedBpm();
+  const div = noteDivision();
+  if (bpm && bpm > 0) {
+    setAnalysisConfig((c) => ({ ...c, min_grain_ms: noteDurationMs(bpm, div) }));
+  }
 }
 
 function setAdjustedBpm(bpm: number) {
   setAdjustedBpmRaw(bpm);
-  setAnalysisConfig((c) => ({ ...c, min_grain_ms: sixteenthNoteMs(bpm) }));
+  applyNoteDuration();
+}
+
+function setNoteDivision(div: NoteDivision) {
+  setNoteDivisionRaw(div);
+  applyNoteDuration();
 }
 
 // Listen for progress updates
@@ -164,6 +191,8 @@ export function useCorpusStore() {
     adjustedBpm,
     setAdjustedBpm,
     bpmConfidence,
+    noteDivision,
+    setNoteDivision,
     analysisConfig,
     setAnalysisConfig,
     prepareVideo,

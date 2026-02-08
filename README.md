@@ -34,4 +34,4 @@ from an MJPEG proxy (every frame is a keyframe) for fast seeking.
 
 ## License
 
-Copyright (c) HaKZ.  All rights reserved.
+frankly i don't really know; let's call it wtfpl now, with MIT liability

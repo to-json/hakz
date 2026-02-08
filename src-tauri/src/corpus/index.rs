@@ -1,6 +1,7 @@
 use kiddo::immutable::float::kdtree::ImmutableKdTree;
 use kiddo::SquaredEuclidean;
 use serde::{Deserialize, Serialize};
+use std::num::NonZero;
 use thiserror::Error;
 
 use super::stats::CorpusStats;
@@ -59,7 +60,7 @@ impl CorpusIndex {
         let normalized = self.stats.normalize(features);
 
         // Query k-d tree
-        let results = tree.nearest_n::<SquaredEuclidean>(&normalized, k);
+        let results = tree.nearest_n::<SquaredEuclidean>(&normalized, NonZero::new(k).ok_or(IndexError::EmptyCorpus)?);
 
         // Map to grain IDs with distances
         let matches: Vec<(u32, f32)> = results

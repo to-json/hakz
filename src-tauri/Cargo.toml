@@ -30,7 +30,7 @@ realfft = "3"
 apodize = "1"
 
 # Spatial Search
-kiddo = "4"
+kiddo = "5"
 
 # Video
 ffmpeg-next = "8"
